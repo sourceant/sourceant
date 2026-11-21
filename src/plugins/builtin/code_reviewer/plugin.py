@@ -1222,6 +1222,9 @@ class CodeReviewerPlugin(BasePlugin):
                     review=pending_budget.run_id if pending_budget else "",
                 )
             logger.error(f"Error generating/posting review: {e}", exc_info=True)
+            from src.core.notifications import report_failure
+
+            report_failure(e, workspace=workspace, repository=repository.full_name)
             return {
                 "status": "error",
                 "message": str(e),
