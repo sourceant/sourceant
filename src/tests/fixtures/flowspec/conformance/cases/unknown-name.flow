@@ -1,0 +1,10 @@
+actor U person "User"
+entity Box
+  n : number = 0
+flow F "Flow"
+  if Box.n > limit "Over"  # expect: error unknown-name
+    stop: U -> U : stop
+  go: U -> U : do it
+  end Done "Done"
+scenario S "Runs"
+  expect Done

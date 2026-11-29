@@ -1,0 +1,13 @@
+actor U person "User"
+entity Box
+  n : number = 0
+rule big "Box is big." when Box.n > 5
+rule doc "Documentation only."
+rule idle "Never used." when Box.n == 0  # expect: warning unused-rule
+flow F "Flow"
+  go: U -> U : do it | rule big, missing  # expect: error unknown-rule
+  if doc "Documented"  # expect: error rule-without-when
+    stop: U -> U : stop
+  end Done "Done"
+scenario S "Runs"
+  expect Done

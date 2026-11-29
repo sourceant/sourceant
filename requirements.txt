@@ -26,3 +26,4 @@ uvicorn==0.52.4
 PyYAML==6.0.3
 gherkin-official==42.0.1
 sourceant-events[jobs] @ git+https://github.com/sourceant/events.git@v0.1.0
+agents @ git+https://github.com/sourceant/agents.git@v0.1.0

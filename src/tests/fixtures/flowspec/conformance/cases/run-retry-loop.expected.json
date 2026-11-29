@@ -1,0 +1,12 @@
+{
+  "runs": {
+    "Twice": {
+      "outcome": "Done",
+      "passed": true
+    },
+    "Never": {
+      "outcome": "Gave",
+      "passed": true
+    }
+  }
+}

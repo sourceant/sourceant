@@ -1,0 +1,134 @@
+# Flowspec 0.2 example: an online shop checkout
+
+system "ShopLite Checkout"
+version 0.2
+purpose "Let a customer pay for the items in their cart and receive an order confirmation."
+
+# ---------- Structure ----------
+actor Customer   person    "Customer"         "Shopper buying items from the store"
+actor WebApp     ui        "Web App"          "Storefront the customer uses"
+actor Orders     service   "Order Service"    "Creates and tracks orders"
+actor Inventory  service   "Inventory"        "Knows and reserves stock"
+actor Payments   external  "Payment Gateway"  "Third party that charges cards"
+actor Mailer     service   "Mailer"           "Sends transactional email"
+
+entity Session "The customer's login session"
+  signed_in : bool = true
+
+entity Cart "Items the customer wants to buy"
+  qty   : number = 2
+  total : money = 15000
+
+entity Stock "Stock for the items in the cart"
+  on_hand  : number = 10
+  reserved : number = 0
+  free     : number := Stock.on_hand - Stock.reserved
+
+entity Order "A customer's purchase"
+  status   : NONE | PENDING | PAID | FAILED | CANCELLED = NONE
+  status moves NONE -> PENDING
+  status moves PENDING -> PAID | FAILED | CANCELLED
+  total    : money = 0
+  attempts : number = 0
+  charged  : number = 0
+
+# ---------- Constraints ----------
+rule total_ok    "An order total must be greater than zero."          when Cart.total > 0
+rule stock_ok    "Every item in the cart must be in stock."            when Stock.free >= Cart.qty
+rule can_retry   "A customer may try at most 3 payments per order."    when Order.attempts < 3
+rule token_only  "Card numbers are never stored, only the gateway token."
+
+policy signed_in_only "Only a signed-in customer can check out."  for Customer when Session.signed_in
+
+invariant no_oversell  "Reserved stock never exceeds stock on hand."  when Stock.reserved <= Stock.on_hand
+invariant charge_once  "A card is charged at most once per order."    when Order.charged <= 1
+
+quality Q1 performance   "95% of checkouts complete within 5 seconds."
+quality Q2 availability  "Checkout is available 99.9% of each month."
+
+question OQ1 "Do we keep the cart when an order is cancelled?"
+
+# ---------- Contracts ----------
+endpoint POST /checkout starts PlaceOrder | Paid 201 | EmptyCart 422 | OutOfStock 409 | PaymentFailed 402 | GatewayDown 503
+
+# ---------- Behaviour ----------
+flow PlaceOrder "Place an order"
+  trigger "the Customer clicks Pay on the cart page"
+  pre "the cart page is open"
+
+  submit:  Customer -> WebApp   : submit the cart and payment details | rule token_only
+  if not total_ok "The cart total is zero"
+    refuse: WebApp -> Customer  : explain that an empty cart cannot be paid
+    end EmptyCart "No order is created"
+
+  create:  WebApp -> Orders     : create an order from the cart | Order.status = PENDING | Order.total = Cart.total
+  if not stock_ok "An item is out of stock"
+    cancel:     Orders -> WebApp    : cancel the order | Order.status = CANCELLED
+    show_stock: WebApp -> Customer  : show which items are out of stock
+    end OutOfStock "No order is placed and no money is taken"
+
+  reserve: Orders -> Inventory  : reserve stock for every item | Stock.reserved += Cart.qty | within 1s
+  charge:  Orders -> Payments   : charge the order total to the card | Order.attempts += 1 | await approved, declined, timeout | within 3s | rule can_retry
+
+  on declined "The card is declined"
+    decline: Orders -> WebApp   : report the decline reason
+    if can_retry "The customer has payment attempts left"
+      retry: WebApp -> Customer : ask for another payment method
+      goto charge
+    release: Orders -> Inventory : release the reserved stock | Stock.reserved -= Cart.qty
+    fail:    Orders -> WebApp    : mark the order as failed | Order.status = FAILED
+    end PaymentFailed "The order is failed and the stock is released"
+
+  on timeout "The gateway does not answer within 3 seconds"
+    release_t: Orders -> Inventory : release the reserved stock | Stock.reserved -= Cart.qty
+    question OQ2 "Should a timed-out charge be checked with the gateway before the order is failed?"
+    fail_t:    Orders -> WebApp    : mark the order as failed and ask the customer to try later | Order.status = FAILED
+    end GatewayDown "The order is failed, no money is taken and the stock is released"
+
+  paid:    Payments -> Orders   : confirm the payment | Order.status = PAID | Order.charged += 1
+  email:   Orders -> Mailer     : request an order confirmation email
+  send:    Mailer -> Customer   : send the order confirmation email | within 60s
+  number:  Orders -> WebApp     : return the order number
+  show:    WebApp -> Customer   : show the order confirmation page
+  end Paid "The order is paid, stock is reserved and the customer has a confirmation"
+
+# ---------- Examples ----------
+fixture LowStock
+  Stock.on_hand = 1
+
+scenario HappyPath "Customer pays on the first try"
+  expect Paid
+  expect Order.status == PAID
+  expect Stock.reserved == Cart.qty
+
+scenario EmptyCart "Customer tries to pay for an empty cart"
+  given Cart.total = 0
+  expect EmptyCart
+  expect Order.status == NONE
+
+scenario OutOfStock "An item runs out before payment"
+  using LowStock
+  expect OutOfStock
+  expect Order.status == CANCELLED
+
+scenario RetryThenPay "First card is declined, the second works"
+  answer charge = declined, approved
+  expect Paid
+  expect Order.attempts == 2
+
+scenario ThreeDeclines "Every card is declined"
+  answer charge = declined, declined, declined
+  expect PaymentFailed
+  expect Stock.reserved == 0
+
+scenario GatewayDown "The gateway does not answer"
+  answer charge = timeout
+  expect GatewayDown
+  expect Order.charged == 0
+
+# ---------- Evidence (normally written by CI) ----------
+verify HappyPath      test     "e2e/checkout.spec: pays and confirms"     passed
+verify OutOfStock     test     "e2e/checkout.spec: out of stock"          passed
+verify ThreeDeclines  test     "e2e/checkout.spec: declined three times"  failed
+verify FR-PlaceOrder.send  monitor  "Mail delivery dashboard, p95 under 60s"  pending
+verify charge_once    review   "Payment code review, PR 412"              passed

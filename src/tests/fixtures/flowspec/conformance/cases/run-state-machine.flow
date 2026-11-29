@@ -1,0 +1,10 @@
+actor U person "User"
+entity Door
+  state : OPEN | SHUT | LOCKED = OPEN
+  state moves OPEN -> SHUT
+  state moves SHUT -> LOCKED
+flow F "Flow"
+  lock: U -> U : lock the open door | Door.state = LOCKED
+  end Done "Done"
+scenario S "Skips a state"  # expect: error scenario-failed
+  expect Done

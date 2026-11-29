@@ -1,0 +1,75 @@
+{
+  "runs": {
+    "drafts_with_a_link": {
+      "outcome": "Drafted",
+      "passed": true
+    },
+    "refuses_without_a_model": {
+      "outcome": "Refused",
+      "passed": true
+    },
+    "approves": {
+      "outcome": "Approved",
+      "passed": true
+    },
+    "refuses_errors": {
+      "outcome": "NotCompiled",
+      "passed": true
+    },
+    "refuses_open_blockers": {
+      "outcome": "Blocked",
+      "passed": true
+    },
+    "refuses_stale_revision": {
+      "outcome": "Stale",
+      "passed": true
+    },
+    "breaking_is_not_ready": {
+      "outcome": "NotReady",
+      "passed": true
+    },
+    "holding_is_ready": {
+      "outcome": "Ready",
+      "passed": true
+    },
+    "passing_tests_meet": {
+      "outcome": "Met",
+      "passed": true
+    },
+    "failing_test_fails_ci": {
+      "outcome": "Mixed",
+      "passed": true
+    },
+    "failing_requirement_still_reported": {
+      "outcome": "Mixed",
+      "passed": true
+    },
+    "unnamed_tests_count_for_nothing": {
+      "outcome": "Ignored",
+      "passed": true
+    },
+    "reads_on_this_machine": {
+      "outcome": "Shown",
+      "passed": true
+    },
+    "reads_elsewhere_signed_in": {
+      "outcome": "Shown",
+      "passed": true
+    },
+    "refuses_strangers": {
+      "outcome": "Unread",
+      "passed": true
+    },
+    "pushes_as_a_draft": {
+      "outcome": "Pushed",
+      "passed": true
+    }
+  },
+  "summary": {
+    "met": 0,
+    "not_met": 0,
+    "pending": 0,
+    "simulated": 23,
+    "uncovered": 0
+  }
+}

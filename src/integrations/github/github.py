@@ -550,6 +550,10 @@ class GitHub(ProviderAdapter):
                 parts.extend(f"- {finding}\n" for finding in findings)
                 parts.append("\n")
 
+        if summary.requirements:
+            parts.append(summary.requirements)
+            parts.append("\n")
+
         if summary.systems:
             parts.append(summary.systems)
             parts.append("\n")

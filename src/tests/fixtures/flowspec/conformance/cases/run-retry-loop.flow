@@ -1,0 +1,20 @@
+actor U person "User"
+actor G external "Gateway"
+entity Try
+  count : number = 0
+rule again "At most 3 tries." when Try.count < 3
+flow F "Flow"
+  call: U -> G : call | Try.count += 1 | await ok, fail | rule again
+  on fail "It fails"
+    if again "Tries left"
+      goto call
+    end Gave "Gave up"
+  end Done "Done"
+scenario Twice "Second try works"
+  answer call = fail, ok
+  expect Done
+  expect Try.count == 2
+scenario Never "Every try fails"
+  answer call = fail, fail, fail
+  expect Gave
+  expect Try.count == 3

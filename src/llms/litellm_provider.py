@@ -46,7 +46,15 @@ _output_budget = ContextVar("model_output_budget", default=0)
 _validation_attempt = ContextVar("model_validation_attempt", default=0)
 
 
+def _unfenced(written: str) -> str:
+    text = written.strip()
+    if text.startswith("```") and text.endswith("```"):
+        return text[3:-3].removeprefix("json").strip()
+    return written
+
+
 def _escape_json_controls(written: str) -> str:
+    written = _unfenced(written)
     try:
         json.loads(written)
     except json.JSONDecodeError as error:
@@ -525,7 +533,7 @@ class LiteLLMProvider(LLMInterface):
                         pass
                     else:
                         logger.info(
-                            "Escaped control characters in structured %s output from %s",
+                            "Read structured %s output from %s after unfencing or escaping",
                             purpose,
                             self.model,
                         )

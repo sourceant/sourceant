@@ -162,6 +162,7 @@ class DefaultChangeContextResolver:
                             title=changes.title,
                             description=changes.description,
                             diff=changes.diff,
+                            repository=str(changes.scope.get("repository") or ""),
                         )
                     )
                 )

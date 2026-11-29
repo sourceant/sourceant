@@ -1,0 +1,10 @@
+actor U person "User"
+flow F "Flow"
+  go: U -> U : do it
+  if false "Never"
+    end Lost "Lost"
+  end Done "Done"
+endpoint POST /go starts F | Done 200 | Gone 410  # expect: error unknown-outcome, warning outcome-without-code
+endpoint GET /other starts Nope | Done 200  # expect: error unknown-flow
+scenario S "Runs"
+  expect Done

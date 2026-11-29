@@ -180,7 +180,7 @@ class TestRepositoryEvents(BaseTestCase):
         assert data["data"]["type"] == event_type
 
     def test_listing_events_refuses_an_unauthenticated_caller(self):
-        assert self.client.get("/repository-events").status_code == 422
+        assert self.client.get("/repository-events").status_code == 401
 
     def test_listing_events_refuses_a_token_this_agent_did_not_sign(self):
         forged = jwt.encode(

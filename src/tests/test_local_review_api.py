@@ -1209,7 +1209,7 @@ class TestLocalReview(BaseTestCase):
             },
         }
         unauthenticated = self.client.post("/api/reviews/snapshots", json=body)
-        assert unauthenticated.status_code == 422
+        assert unauthenticated.status_code == 401
         response = self.client.post(
             "/api/reviews/snapshots",
             json=body,
@@ -1485,6 +1485,26 @@ class TestLocalReview(BaseTestCase):
 
         assert [item["path"] for item in answered["changed"]] == ["db/0001_charges.py"]
 
+    def test_a_clone_whose_trunk_has_a_slash_in_its_name_is_reviewed(self, tmp_path):
+        self.git("branch", "-m", "main", "release/2026")
+        clone = tmp_path / "clone"
+        subprocess.run(
+            ["git", "clone", "-q", str(self.source), str(clone)],
+            check=True,
+            capture_output=True,
+        )
+        self.source = clone
+        self.register()
+        self.edit_the_migration()
+
+        answered = self.review(use_model=False).json()["data"]
+
+        assert answered.get("error", "") == ""
+        assert answered["review"]["where"]["against"] == "release/2026"
+        assert [item["path"] for item in answered["review"]["changed"]] == [
+            "db/0001_charges.py"
+        ]
+
     def test_each_file_carries_what_changed_in_it(self):
         # A list of names is not a review. Somebody has to see the work.
         self.register()
@@ -1565,6 +1585,92 @@ class TestLocalReview(BaseTestCase):
             for purpose, prompt in zip(model.asked_purposes, model.asked)
             if purpose is None
         )
+
+    def test_breaking_an_approved_requirement_says_the_work_is_not_ready(
+        self, monkeypatch, tmp_path
+    ):
+        from src.api.routes import requirements, specs
+        from src.config import settings
+        from src.core import model as models
+        from src.core.flowspec.store import SQLSpecRepository
+        from src.core.requirements import SQLRequirementsRepository
+        from src.core.requirements.acceptance_sql import SQLAcceptanceRepository
+        from src.plugins.builtin.code_reviewer import context
+        from src.tests.test_flowspec_mcp import FIXED
+
+        engine = create_engine(f"sqlite:///{tmp_path / 'requirements.db'}")
+        stores = {
+            "requirements": SQLRequirementsRepository(engine, create_schema=True),
+            "specs": SQLSpecRepository(engine, create_schema=True),
+            "acceptance": SQLAcceptanceRepository(engine, create_schema=True),
+        }
+        app.dependency_overrides[specs.get_specs] = lambda: stores["specs"]
+        app.dependency_overrides[specs.get_requirements] = lambda: stores[
+            "requirements"
+        ]
+        app.dependency_overrides[specs.optional_acceptance] = lambda: stores[
+            "acceptance"
+        ]
+        monkeypatch.setattr(context, "core_specs", lambda: stores["specs"])
+        monkeypatch.setattr(
+            context, "core_requirements", lambda: stores["requirements"]
+        )
+        monkeypatch.setattr(context, "core_acceptance", lambda: stores["acceptance"])
+        monkeypatch.setattr(settings, "LOCAL_MODE", True)
+        monkeypatch.setattr(requirements, "grouping", lambda: None)
+
+        saved = self.client.put("/api/specs/invites", json={"source": FIXED})
+        assert saved.status_code == 200, saved.text
+        approved = self.client.post(
+            "/api/specs/invites/approve",
+            json={"revision": saved.json()["data"]["revision"]},
+        )
+        assert approved.status_code == 200, approved.text
+
+        class Judge(FakeModel):
+            def generate_structured(self, prompt, schema, *, purpose="text"):
+                assert purpose == "requirement-check"
+                assert "FR-Invite.send" in prompt
+                return json.dumps(
+                    {
+                        "requirements": [
+                            {
+                                "id": "FR-Invite.send",
+                                "verdict": "breaks",
+                                "files": ["db/0001_charges.py"],
+                                "reason": "`return 1` stops the invitation going out.",
+                            }
+                        ]
+                    }
+                )
+
+        model = Judge({"passed": True, "note": "", "findings": []})
+        monkeypatch.setattr(working_tree, "provider_for", lambda *_, **__: model)
+        monkeypatch.setattr(models, "provider_for", lambda *_, **__: model)
+        self.register()
+        self.edit_the_migration()
+
+        answered = self.review(title="Return early").json()["data"]["review"]
+
+        assert answered["ready"] is False
+        assert answered["requirements"] == [
+            {
+                "id": "FR-Invite.send",
+                "text": answered["requirements"][0]["text"],
+                "verdict": "breaks",
+                "files": ["db/0001_charges.py"],
+                "reason": "`return 1` stops the invitation going out.",
+            }
+        ]
+        spec = self.client.get("/api/specs/invites").json()["data"]
+        send = next(
+            one
+            for one in spec["compiled"]["requirements"]
+            if one["id"] == "FR-Invite.send"
+        )
+        assert send["status"] == "not_met"
+        assert send["code"][0]["path"] == "db/0001_charges.py"
+        assert send["code"][0]["repository"] == "acme/billing"
 
     def test_advice_alone_does_not_stop_the_work(self, monkeypatch):
         model = FakeModel(
