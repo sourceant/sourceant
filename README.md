@@ -35,7 +35,7 @@ The agent can set it up to run on your Claude Code or Codex subscription, or sen
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/requirements-flow-dark.webp">
-    <img src="docs/assets/requirements-flow-light.webp" alt="A password reset spec playing in the browser: an address with no account gets the same answer as one with an account, and the requirement that step carries" width="900">
+    <img src="docs/assets/requirements-flow-light.webp" alt="A password reset spec playing as a film in the browser: a request from an address with no account reaches the checks the Auth Service makes and ends as Unknown" width="900">
   </picture>
 </p>
 
