@@ -276,6 +276,17 @@ class SQLJobStore:
                     job_table.insert().values(**values)
                 ).inserted_primary_key[0]
 
+    def worker_demand(self, lanes: Sequence[str]) -> int:
+        with self._engine.connect() as connection:
+            reserved = set()
+            total = 0
+            for lane in lanes:
+                active, ready = self._available(
+                    connection, lane, self._window, reserved=reserved
+                )
+                total += active + len(ready)
+            return total
+
     def claim(self, lane: str, worker: str, budget: int) -> Sequence[Lease]:
         """Take up to `budget` jobs for this worker, fairly.
 
@@ -287,28 +298,45 @@ class SQLJobStore:
         if budget <= 0:
             return []
         with self._engine.begin() as connection:
-            now = self._clock(connection)
-            busy, held, last_served = self._census(connection, lane, now)
-            connection.execute(
-                delete(job_lock_table).where(job_lock_table.c.expires_at <= now)
-            )
-            held |= self._locked(connection, now)
-            spent = [who for who, count in busy.items() if count >= self._cap]
-            candidates = self._candidates(connection, lane, now, spent)
-
-        chosen = share(
-            candidates,
-            busy=busy,
-            cap=self._cap,
-            budget=budget,
-            last_served=last_served,
-            held=held,
-        )
+            _, chosen = self._available(connection, lane, budget)
         return [
             lease
             for job_id in chosen
             if (lease := self._take(job_id, worker)) is not None
         ]
+
+    def _available(
+        self, connection, lane: str, budget: int, *, reserved: Optional[set] = None
+    ):
+        now = self._clock(connection)
+        busy, held, turns = self._census(connection, lane, now)
+        if reserved is None:
+            connection.execute(
+                delete(job_lock_table).where(job_lock_table.c.expires_at <= now)
+            )
+        else:
+            held.update(reserved)
+        held |= self._locked(connection, now)
+        spent = [tenant for tenant, count in busy.items() if count >= self._cap]
+        candidates = self._candidates(
+            connection, lane, now, spent, lock=reserved is None
+        )
+        ready = share(
+            candidates,
+            busy=busy,
+            cap=self._cap,
+            budget=budget,
+            last_served=turns,
+            held=held,
+        )
+        if reserved is not None:
+            selected = set(ready)
+            reserved.update(
+                c.exclusive_key
+                for c in candidates
+                if c.id in selected and c.exclusive_key
+            )
+        return sum(busy.values()), ready
 
     def _census(self, connection, lane: str, now: datetime):
         """What is running for whom, and when each tenant last had a turn."""
@@ -373,7 +401,13 @@ class SQLJobStore:
         )
 
     def _candidates(
-        self, connection, lane: str, now: datetime, spent: Sequence[str] = ()
+        self,
+        connection,
+        lane: str,
+        now: datetime,
+        spent: Sequence[str] = (),
+        *,
+        lock: bool,
     ) -> list:
         """Queued and due, or running on a claim that has lapsed.
 
@@ -394,7 +428,7 @@ class SQLJobStore:
         )
         if spent:
             query = query.where(job_table.c.tenant.notin_(list(spent)))
-        if self._engine.dialect.name in SKIPS_LOCKED:
+        if lock and self._engine.dialect.name in SKIPS_LOCKED:
             query = query.with_for_update(skip_locked=True)
         return [
             Candidate(id=row.id, tenant=row.tenant, exclusive_key=row.exclusive_key)
