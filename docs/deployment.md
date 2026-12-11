@@ -30,6 +30,18 @@ docker run -d --name sourceant-worker \
   ghcr.io/sourceant/sourceant:latest work --lane interactive
 ```
 
+Run `sourceant work --lane all --print-demand` from the API container to read how many workers the database queue needs, including when no worker is running. It prints one integer and exits without claiming work. Choose a lane to measure that lane alone.
+
+For a database queue, one worker can serve all three lanes and publish how many workers the instance needs.
+
+```sh
+sourceant work --lane all --demand-file /tmp/worker-demand.json
+```
+
+The worker replaces this file every ten seconds, including while it processes a job. The JSON fields are `workers` (active jobs plus jobs eligible to start) and `observed_at` (Unix time in seconds). Delayed jobs count when they become due. Jobs blocked by a tenant limit or an exclusive lock do not request another worker.
+
+Configure extra workers with `sourceant work --lane all --idle-timeout 60` and a container restart policy of `"no"`. They finish their current job and exit after a minute without work. A controller can start these containers when demand exceeds the number running. With four extra containers, the instance runs one to five workers. A worker rotates between lanes after each job. To keep capacity dedicated to a single lane, give every worker in the pool that lane name instead of `all`.
+
 ### Docker Compose
 
 Compose brings up the API, PostgreSQL, and Redis together, and is the development path:
@@ -99,6 +111,6 @@ make prod-push
 - `DATABASE_URL` points at PostgreSQL, and migrations have been applied.
 - `GITHUB_SECRET` is set, and matches the secret on the webhook.
 - `JWT_SECRET` is set, and matches whatever else signs the tokens this instance verifies.
-- At least one `sourceant work` process per lane, or `QUEUE_MODE=redis` with an `rq` worker.
+- A worker serving each lane (dedicated or `--lane all`), or `QUEUE_MODE=redis` with an `rq` worker.
 - `LOG_DRIVER=console`, so your platform collects the logs.
 - `APP_ENV=production` and `DEBUG_MODE=false`.

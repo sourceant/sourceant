@@ -20,6 +20,7 @@ import os
 import signal
 import socket
 import threading
+from collections import deque
 from time import monotonic
 from typing import Optional, Sequence
 
@@ -48,7 +49,7 @@ class Worker:
     def __init__(
         self,
         store: JobStore,
-        lane: str,
+        lane: str | Sequence[str],
         *,
         name: str = "",
         poll_seconds: float = 1.0,
@@ -57,7 +58,7 @@ class Worker:
         halt=os._exit,
     ) -> None:
         self._store = store
-        self._lane = lane
+        self._lanes = deque([lane] if isinstance(lane, str) else lane)
         self._name = name or f"{socket.gethostname()}:{os.getpid()}"
         self._poll = poll_seconds
         self._heartbeat = heartbeat_seconds
@@ -86,13 +87,16 @@ class Worker:
         for asked in (signal.SIGTERM, signal.SIGINT):
             signal.signal(asked, self.stop)
 
-    def work(self, *, max_jobs: int = 0, max_time: float = 0.0) -> int:
+    def work(
+        self, *, max_jobs: int = 0, max_time: float = 0.0, idle_timeout: float = 0.0
+    ) -> int:
         """Claim and run jobs until told to stop, or until a limit is reached.
 
         The limits exist so a long-lived process is replaced periodically rather
         than kept until something it leaked matters.
         """
         started = monotonic()
+        last_active = started
         done = 0
         while not self._stopping.is_set():
             if max_jobs and done >= max_jobs:
@@ -104,19 +108,33 @@ class Worker:
 
             leases = self._claim()
             if not leases:
-                self._stopping.wait(self._poll)
+                remaining = idle_timeout - (monotonic() - last_active)
+                if idle_timeout and remaining <= 0:
+                    break
+                self._stopping.wait(
+                    min(self._poll, remaining) if idle_timeout else self._poll
+                )
                 continue
             for lease in leases:
                 self.perform(lease)
                 done += 1
+                last_active = monotonic()
         return done
 
     def _claim(self) -> Sequence[Lease]:
-        try:
-            return self._store.claim(self._lane, self._name, 1)
-        except Exception:
-            logger.warning(f"{self._name} could not claim work", exc_info=True)
-            return []
+        for _ in range(len(self._lanes)):
+            lane = self._lanes[0]
+            self._lanes.rotate(-1)
+            try:
+                leases = self._store.claim(lane, self._name, 1)
+            except Exception:
+                logger.warning(
+                    f"{self._name} could not claim work in {lane}", exc_info=True
+                )
+                continue
+            if leases:
+                return leases
+        return []
 
     def perform(self, lease: Lease) -> JobOutcome:
         """Run one job, keeping its claim alive while it runs."""

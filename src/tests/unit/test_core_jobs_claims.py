@@ -15,6 +15,7 @@ from src.core.jobs.models import (
     RUNNING,
     BACKGROUND,
     INTERACTIVE,
+    LANES,
     JobOutcome,
     JobRequest,
 )
@@ -162,3 +163,70 @@ def test_a_worker_whose_claim_is_taken_stops_rather_than_carrying_on(tmp_path):
 
     doing.join(timeout=15)
     assert halted == [LOST_EXIT]
+
+
+def test_worker_demand_counts_active_and_eligible_jobs_without_claiming(tmp_path):
+    store = store_at(tmp_path, cap=2)
+    for _ in range(3):
+        store.enqueue(JobRequest(INTERACTIVE, "review").for_("team"))
+    store.enqueue(JobRequest(INTERACTIVE, "later", delay_seconds=3600))
+    store.enqueue(JobRequest(BACKGROUND, "maintenance"))
+    assert store.worker_demand([INTERACTIVE]) == 2
+    assert store.worker_demand([INTERACTIVE, BACKGROUND]) == 3
+    assert len(store.claim(INTERACTIVE, "first", 1)) == 1
+    assert store.worker_demand([INTERACTIVE]) == 2
+    assert len(store.claim(INTERACTIVE, "second", 1)) == 1
+    assert store.worker_demand([INTERACTIVE]) == 2
+    assert not store.claim(INTERACTIVE, "third", 1)
+
+
+def test_cli_publishes_demand_and_exits_when_idle(tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    store = store_at(tmp_path)
+    jobs = [store.enqueue(JobRequest(lane, "jobs.sweep")) for lane in LANES]
+    launcher = str(Path(__file__).resolve().parents[3] / "sourceant")
+    env = {
+        **os.environ,
+        "DATABASE_URL": f"sqlite:///{tmp_path}/jobs.db",
+        "PATH": os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]]),
+    }
+    measured = subprocess.run(
+        [
+            launcher,
+            "work",
+            "--lane",
+            "all",
+            "--print-demand",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    assert int(measured.stdout) == len(jobs)
+    report = tmp_path / "workers.json"
+    subprocess.run(
+        [
+            launcher,
+            "work",
+            "--lane",
+            "all",
+            "--idle-timeout",
+            "0.2",
+            "--demand-file",
+            str(report),
+        ],
+        env=env,
+        check=True,
+        timeout=60,
+    )
+    demand = json.loads(report.read_text())
+    assert all(store.read(job).state == "succeeded" for job in jobs)
+    assert 0 <= demand["workers"] <= len(jobs)
+    assert abs(time.time() - demand["observed_at"]) < 60
