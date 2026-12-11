@@ -1,0 +1,16 @@
+actor U person "User"
+entity Box
+  n      : number = 0
+  label  : text
+  state  : OPEN | SHUT = OPEN
+  colour : RED | BLUE = RED
+  double : number := Box.n * 2
+flow F "Flow"
+  a: U -> U : open | Box.state = RED  # expect: error enum-value
+  b: U -> U : count | Box.n = "ten"  # expect: error number-assign
+  c: U -> U : name | Box.label += 1  # expect: error not-a-number
+  d: U -> U : double | Box.double = 4  # expect: error derived-assign
+  e: U -> U : weigh | Box.weight = 4  # expect: error unknown-field
+  end Done "Done"
+scenario S "Runs"
+  expect Done

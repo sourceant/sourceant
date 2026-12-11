@@ -1,0 +1,10 @@
+actor U person "User"
+flow F "Flow"
+  go: U -> U : do it | within 1s
+  end Done "Done"
+scenario S "Runs"
+  expect Done
+verify FR-F.go test "unit" passed
+verify FR-F.go-T monitor "dashboard" pending
+verify S test "e2e" passed
+verify FR-F.gone test "unit" passed  # expect: error unknown-target

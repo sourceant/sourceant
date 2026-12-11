@@ -127,4 +127,4 @@ class TestIndex:
 
 class TestRepositoryEvents:
     def test_it_refuses_an_unauthenticated_caller(self, client):
-        assert client.get("/repository-events").status_code == 422
+        assert client.get("/repository-events").status_code == 401

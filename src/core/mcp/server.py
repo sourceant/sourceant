@@ -75,6 +75,7 @@ def create_mcp_server(
     surface: "Surface | None" = None,
     services: ServiceRegistry = service_registry,
     skills: SkillLibrary | None = None,
+    specs=None,
 ) -> FastMCP:
     from src.core.knowledge.recording import recording
 
@@ -88,7 +89,17 @@ def create_mcp_server(
             "write decisions, rules, constraints, conventions, API contracts, "
             "and system topology, and combine any of them into one bounded "
             "context pack. Write what you learn back so it outlives this "
-            "session."
+            "session. Requirements are designed with the person, in turns: "
+            "write the spec yourself in Flowspec (get_spec_language has the "
+            "language, including the look block that stages it when it plays; "
+            "find_icons finds icon names) and save it with put_spec, which "
+            "answers with the link; "
+            "draft_spec only when you cannot write it; check_spec to try a "
+            "change; edit_spec to make it; ask the person every open question rather "
+            "than answering it yourself; show_flow to walk them through a "
+            "scenario; review_spec for an outside reading; compare_spec to "
+            "say what approving would change. Approval is theirs alone: give "
+            "them the link, where they confirm the spec is what they want."
         ),
         auth=surface.auth if surface else None,
         token_verifier=surface.token_verifier if surface else None,
@@ -119,7 +130,10 @@ def create_mcp_server(
 
     @server.tool(
         name="search_code",
-        description="Search bounded structural code nodes by labels and exact properties.",
+        description=(
+            "Search structural code nodes. Pass query to rank symbols by the words in "
+            "their names and paths, or filter by labels and exact properties."
+        ),
         structured_output=True,
     )
     @scoped(READ)
@@ -130,9 +144,47 @@ def create_mcp_server(
         node_ids: list[str] | None = None,
         limit: int = 50,
         offset: int = 0,
+        query: str = "",
     ) -> dict[str, Any]:
         if not 1 <= limit <= 50:
             raise ValueError("limit must be between 1 and 50")
+        if query.strip():
+            from src.core.search import ranked_nodes
+
+            from src.core.code_index import CodeGraphQuery, CodeGraphReader
+
+            index = _require_code(code)
+            where = resolve_scope(Scope.from_mapping(scope))
+            if isinstance(index, CodeGraphReader) and not (
+                labels or properties or node_ids
+            ):
+                found = index.graph(CodeGraphQuery(where, include_tests=True))
+                examined, partial = list(found.nodes), found.truncated
+            else:
+                examined, partial, start = [], True, 0
+                while start < 2000:
+                    page = index.search(
+                        CodeSearch(
+                            where,
+                            labels=frozenset(labels or ()),
+                            properties=properties or {},
+                            node_ids=frozenset(node_ids or ()),
+                            limit=100,
+                            offset=start,
+                        )
+                    )
+                    examined.extend(page.nodes)
+                    if not page.has_more:
+                        partial = False
+                        break
+                    start += 100
+            nodes, more = ranked_nodes(examined, query, limit)
+            return {
+                "nodes": [asdict(node) for node in nodes],
+                "has_more": more,
+                "partial": partial,
+                "examined": len(examined),
+            }
         result = _require_code(code).search(
             CodeSearch(
                 resolve_scope(Scope.from_mapping(scope)),
@@ -658,7 +710,11 @@ def create_mcp_server(
     ) -> dict[str, Any]:
         repository = _require_requirements(requirements)
         item = Requirement(id, type, status, summary, external_ref, properties or {})
-        repository.put(requirement_scope(Scope.from_mapping(scope)), item)
+        target = requirement_scope(Scope.from_mapping(scope))
+        from src.core.flowspec.service import guard_edit
+
+        guard_edit(repository, target, item.id)
+        repository.put(target, item)
         return asdict(item)
 
     @server.tool(
@@ -853,6 +909,23 @@ def create_mcp_server(
     from src.core.mcp.skills import add_skill_tools
 
     add_skill_tools(server, services, requirement_scope, surface, skills)
+
+    from src.core.mcp.specs import add_spec_tools
+
+    def spec_model(scope: Scope):
+        from src.core.model import provider_for
+        from src.core.settings.configuration import Configuration
+
+        return provider_for(Configuration(workspace=scope.get("workspace")), services)
+
+    add_spec_tools(
+        server,
+        specs,
+        requirement_scope,
+        spec_model,
+        acceptance=acceptance,
+        requirements=requirements,
+    )
 
     @server.tool(
         name="put_group",

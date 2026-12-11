@@ -55,6 +55,15 @@ class Surface:
 LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
 
 
+def on_this_machine(scope: Scope) -> Scope:
+    """Requirements and specs on a machine live in its one workspace, which is
+    also where the browser reads them."""
+    values = {"workspace": scope.get("workspace") or LOCAL}
+    if scope.get("repository"):
+        values["repository"] = scope.get("repository")
+    return Scope.from_mapping(values)
+
+
 def personal_surface(*, reaches_checkout: bool = True) -> Surface:
     # Any loopback port: core is reached directly on one and through the
     # agent's proxy on another, and both are the same computer.
@@ -62,6 +71,7 @@ def personal_surface(*, reaches_checkout: bool = True) -> Surface:
     return Surface(
         environment=LOCAL,
         reaches_checkout=reaches_checkout,
+        requirement_scope_resolver=on_this_machine,
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
             allowed_hosts=hosts,

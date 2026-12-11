@@ -70,7 +70,21 @@ async def gateway_routing(authorization: str = Header(...)) -> None:
         raise HTTPException(status_code=401, detail="Invalid token")
 
 
-async def get_current_user(authorization: str = Header(...)) -> dict:
+LOCAL_USER = {
+    "user_id": "local",
+    "github_token": None,
+    "username": "local",
+    "scope": {"workspace_id": "local"},
+}
+
+
+async def get_current_user(authorization: str | None = Header(default=None)) -> dict:
+    if authorization is None:
+        from src.config import settings
+
+        if settings.LOCAL_MODE:
+            return dict(LOCAL_USER)
+        raise HTTPException(status_code=401, detail="Sign in to continue")
     try:
         if not authorization.startswith("Bearer "):
             raise HTTPException(status_code=401, detail="Invalid authorization header")

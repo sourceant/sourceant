@@ -1,0 +1,27 @@
+actor U person "User"
+actor S service "Service"
+entity Session
+  signed_in : bool = false
+entity Account
+  balance : number = 10
+rule covered "The balance covers the amount." when Account.balance >= 50
+policy signed "Only signed-in users act." for U when Session.signed_in
+flow F "Flow"
+  go: U -> S : ask to pay
+  pay: S -> S : take the payment | rule covered | Account.balance -= 50
+  end Done "Done"
+scenario Refused "Signed out"
+  expect blocked by signed
+scenario Short "Signed in without the money"
+  given Session.signed_in = true
+  expect blocked by covered
+scenario Paid "Signed in with the money"
+  given Session.signed_in = true
+  given Account.balance = 80
+  expect Done
+scenario Wrong "Blocked, but not by what it says"  # expect: error scenario-failed
+  expect blocked by covered
+scenario Never "Not blocked at all"  # expect: error scenario-failed
+  given Session.signed_in = true
+  given Account.balance = 80
+  expect blocked by covered

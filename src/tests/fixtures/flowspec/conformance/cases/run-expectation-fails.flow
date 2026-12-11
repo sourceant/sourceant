@@ -1,0 +1,8 @@
+actor U person "User"
+entity Box
+  n : number = 0
+flow F "Flow"
+  go: U -> U : do it | Box.n += 1
+  end Done "Done"
+scenario S "Wrong expectation"  # expect: error scenario-failed
+  expect Box.n == 2

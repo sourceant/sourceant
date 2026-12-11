@@ -1,0 +1,431 @@
+{
+ "model": "gemini/gemini-3-flash-preview",
+ "answers": {
+  "HappyPath": {
+   "lines": [
+    {
+     "key": "title",
+     "text": "In this scenario, the Customer pays on the first try after clicking pay on the cart page.",
+     "states_answer": null
+    },
+    {
+     "key": "e0",
+     "text": "The Customer submits their cart and payment details to the Web App.",
+     "states_answer": null
+    },
+    {
+     "key": "e1",
+     "text": "The Web App checks if the cart total is zero. No, the cart has a balance.",
+     "states_answer": "no"
+    },
+    {
+     "key": "e2",
+     "text": "The Web App sends the cart information to the Order Service to create an order.",
+     "states_answer": null
+    },
+    {
+     "key": "e3",
+     "text": "The Order Service checks if any item is out of stock. It finds that everything is available.",
+     "states_answer": "no"
+    },
+    {
+     "key": "e4",
+     "text": "The Order Service tells Inventory to reserve stock for every item in the order.",
+     "states_answer": null
+    },
+    {
+     "key": "e5",
+     "text": "The Order Service asks the Payment Gateway to charge the order total to the customer's card.",
+     "states_answer": null
+    },
+    {
+     "key": "e6",
+     "text": "The Payment Gateway sends a confirmation of the payment back to the Order Service.",
+     "states_answer": null
+    },
+    {
+     "key": "e7",
+     "text": "The Order Service requests that the Mailer send an order confirmation email.",
+     "states_answer": null
+    },
+    {
+     "key": "e8",
+     "text": "The Mailer sends the order confirmation email to the Customer.",
+     "states_answer": null
+    },
+    {
+     "key": "e9",
+     "text": "The Order Service returns the order number to the Web App.",
+     "states_answer": null
+    },
+    {
+     "key": "e10",
+     "text": "The Web App displays the order confirmation page to the Customer.",
+     "states_answer": null
+    },
+    {
+     "key": "e11",
+     "text": "The checkout is successful. The order is paid, items are reserved, and the customer is notified.",
+     "states_answer": null
+    }
+   ]
+  },
+  "EmptyCart": {
+   "lines": [
+    {
+     "key": "title",
+     "text": "The customer attempts to pay for an empty cart by clicking Pay on the cart page."
+    },
+    {
+     "key": "e0",
+     "text": "The customer submits their cart and payment details through the Web App."
+    },
+    {
+     "key": "e1",
+     "text": "Does the Web App find that the cart total is zero? Yes, it does.",
+     "states_answer": "yes"
+    },
+    {
+     "key": "e2",
+     "text": "The Web App informs the customer that an empty cart cannot be processed for payment.",
+     "states_answer": null
+    },
+    {
+     "key": "e3",
+     "text": "No order is created, and the process ends."
+    }
+   ]
+  },
+  "OutOfStock": {
+   "lines": [
+    {
+     "key": "title",
+     "text": "We see what happens when an item runs out before payment after the customer clicks pay on the cart page.",
+     "states_answer": null
+    },
+    {
+     "key": "e0",
+     "text": "The customer submits their cart and payment details to the web app.",
+     "states_answer": null
+    },
+    {
+     "key": "e1",
+     "text": "Does the web app find that the cart total is zero? No, it has a balance to process.",
+     "states_answer": "no"
+    },
+    {
+     "key": "e2",
+     "text": "The web app asks the order service to create an order from the items in the cart.",
+     "states_answer": null
+    },
+    {
+     "key": "e3",
+     "text": "Does the order service find that an item is out of stock? Yes, it discovers an item is unavailable.",
+     "states_answer": "yes"
+    },
+    {
+     "key": "e4",
+     "text": "The order service cancels the order and notifies the web app.",
+     "states_answer": null
+    },
+    {
+     "key": "e5",
+     "text": "The web app shows the customer which items are out of stock.",
+     "states_answer": null
+    },
+    {
+     "key": "e6",
+     "text": "The process finishes with no order placed and no money taken.",
+     "states_answer": null
+    }
+   ]
+  },
+  "RetryThenPay": {
+   "lines": [
+    {
+     "key": "title",
+     "text": "In this scenario, the first card is declined but the second works after the customer clicks pay.",
+     "states_answer": null
+    },
+    {
+     "key": "e0",
+     "text": "The Customer submits their cart and payment details through the Web App.",
+     "states_answer": null
+    },
+    {
+     "key": "e1",
+     "text": "Does the Web App find that the cart total is zero? No.",
+     "states_answer": "no"
+    },
+    {
+     "key": "e2",
+     "text": "The Web App asks the Order Service to create an order from the cart.",
+     "states_answer": null
+    },
+    {
+     "key": "e3",
+     "text": "Does the Order Service find any item out of stock? No.",
+     "states_answer": "no"
+    },
+    {
+     "key": "e4",
+     "text": "The Order Service reserves stock for every item with the Inventory service.",
+     "states_answer": null
+    },
+    {
+     "key": "e5",
+     "text": "The Order Service charges the order total to the card through the Payment Gateway.",
+     "states_answer": null
+    },
+    {
+     "key": "e6",
+     "text": "The Payment Gateway replies that the card was declined.",
+     "states_answer": "declined"
+    },
+    {
+     "key": "e7",
+     "text": "The Order Service reports the decline reason back to the Web App.",
+     "states_answer": null
+    },
+    {
+     "key": "e8",
+     "text": "Does the Customer have payment attempts left? Yes.",
+     "states_answer": "yes"
+    },
+    {
+     "key": "e9",
+     "text": "The Web App asks the Customer to provide another payment method.",
+     "states_answer": null
+    },
+    {
+     "key": "e10",
+     "text": "The Order Service goes back to the charging step.",
+     "states_answer": null
+    },
+    {
+     "key": "e11",
+     "text": "The Order Service attempts to charge the order total to the card with the Payment Gateway again.",
+     "states_answer": null
+    },
+    {
+     "key": "e12",
+     "text": "The Payment Gateway confirms the payment.",
+     "states_answer": null
+    },
+    {
+     "key": "e13",
+     "text": "The Order Service requests an order confirmation email from the Mailer.",
+     "states_answer": null
+    },
+    {
+     "key": "e14",
+     "text": "The Mailer sends the order confirmation email to the Customer.",
+     "states_answer": null
+    },
+    {
+     "key": "e15",
+     "text": "The Order Service returns the order number to the Web App.",
+     "states_answer": null
+    },
+    {
+     "key": "e16",
+     "text": "The Web App shows the order confirmation page to the Customer.",
+     "states_answer": null
+    },
+    {
+     "key": "e17",
+     "text": "The order is now paid, stock is reserved, and the customer has their confirmation.",
+     "states_answer": null
+    }
+   ]
+  },
+  "ThreeDeclines": {
+   "lines": [
+    {
+     "key": "title",
+     "text": "In this scenario, every card is declined after the customer clicks pay on the cart page.",
+     "states_answer": null
+    },
+    {
+     "key": "e0",
+     "text": "The customer submits their cart and payment details to the web app.",
+     "states_answer": null
+    },
+    {
+     "key": "e1",
+     "text": "Is the cart total zero? The web app finds that it is not.",
+     "states_answer": "no"
+    },
+    {
+     "key": "e2",
+     "text": "The web app tells the order service to create an order from the cart.",
+     "states_answer": null
+    },
+    {
+     "key": "e3",
+     "text": "Are any items out of stock? The order service confirms all items are available.",
+     "states_answer": "no"
+    },
+    {
+     "key": "e4",
+     "text": "The order service asks the inventory service to reserve stock for every item.",
+     "states_answer": null
+    },
+    {
+     "key": "e5",
+     "text": "The order service attempts to charge the total to the card via the payment gateway.",
+     "states_answer": null
+    },
+    {
+     "key": "e6",
+     "text": "The payment gateway responds that the transaction was declined.",
+     "states_answer": "declined"
+    },
+    {
+     "key": "e7",
+     "text": "The order service reports the decline reason to the web app.",
+     "states_answer": null
+    },
+    {
+     "key": "e8",
+     "text": "Does the customer have payment attempts left? Yes, they have more attempts.",
+     "states_answer": "yes"
+    },
+    {
+     "key": "e9",
+     "text": "The web app asks the customer for another payment method.",
+     "states_answer": null
+    },
+    {
+     "key": "e10",
+     "text": "The order service returns to the payment step.",
+     "states_answer": null
+    },
+    {
+     "key": "e11",
+     "text": "The order service tries to charge the order total to the new card through the payment gateway.",
+     "states_answer": null
+    },
+    {
+     "key": "e12",
+     "text": "The payment gateway says the card is declined.",
+     "states_answer": "declined"
+    },
+    {
+     "key": "e13",
+     "text": "The order service passes the decline reason back to the web app.",
+     "states_answer": null
+    },
+    {
+     "key": "e14",
+     "text": "Are there payment attempts left? Yes, there are.",
+     "states_answer": "yes"
+    },
+    {
+     "key": "e15",
+     "text": "The web app asks the customer to provide another payment method.",
+     "states_answer": null
+    },
+    {
+     "key": "e16",
+     "text": "The order service returns to charge the order total again.",
+     "states_answer": null
+    },
+    {
+     "key": "e17",
+     "text": "The order service tries to charge the order total to the card one more time.",
+     "states_answer": null
+    },
+    {
+     "key": "e18",
+     "text": "The payment gateway replies that this card is declined too.",
+     "states_answer": "declined"
+    },
+    {
+     "key": "e19",
+     "text": "The order service reports the decline to the web app.",
+     "states_answer": null
+    },
+    {
+     "key": "e20",
+     "text": "Does the customer have any attempts left? No, they are all used up.",
+     "states_answer": "no"
+    },
+    {
+     "key": "e21",
+     "text": "The order service tells the inventory service to release the reserved stock.",
+     "states_answer": null
+    },
+    {
+     "key": "e22",
+     "text": "The order service marks the order as failed in the web app.",
+     "states_answer": null
+    },
+    {
+     "key": "e23",
+     "text": "The process ends with the payment failed and stock released.",
+     "states_answer": null
+    }
+   ]
+  },
+  "GatewayDown": {
+   "lines": [
+    {
+     "key": "title",
+     "text": "In this scenario, the gateway does not answer when the customer clicks pay on the cart page.",
+     "states_answer": null
+    },
+    {
+     "key": "e0",
+     "text": "The customer submits their cart and payment details through the web app.",
+     "states_answer": null
+    },
+    {
+     "key": "e1",
+     "text": "Does the web app find that the cart total is zero? No, it does not.",
+     "states_answer": "no"
+    },
+    {
+     "key": "e2",
+     "text": "The web app creates an order from the cart using the order service.",
+     "states_answer": null
+    },
+    {
+     "key": "e3",
+     "text": "Does the order service find that an item is out of stock? No, it does not.",
+     "states_answer": "no"
+    },
+    {
+     "key": "e4",
+     "text": "The order service reserves stock for every item in the inventory.",
+     "states_answer": null
+    },
+    {
+     "key": "e5",
+     "text": "The order service charges the order total to the card through the payment gateway.",
+     "states_answer": null
+    },
+    {
+     "key": "e6",
+     "text": "The payment gateway responds with a timeout.",
+     "states_answer": "timeout"
+    },
+    {
+     "key": "e7",
+     "text": "The order service tells inventory to release the reserved stock.",
+     "states_answer": null
+    },
+    {
+     "key": "e8",
+     "text": "The order service marks the order as failed and asks the web app to tell the customer to try later.",
+     "states_answer": null
+    },
+    {
+     "key": "e9",
+     "text": "The order is failed, no money is taken and the stock is released.",
+     "states_answer": null
+    }
+   ]
+  }
+ }
+}

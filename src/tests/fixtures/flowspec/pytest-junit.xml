@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="1" tests="5" time="0.031" timestamp="2026-11-22T21:09:13.793282+00:00" hostname="17bc3263cb2c"><testcase classname="test_shop" name="test_charges_the_card" time="0.000"><properties><property name="requirement" value="FR-PlaceOrder.charge" /></properties></testcase><testcase classname="test_shop" name="test_declined_card_is_refused" time="0.001"><properties><property name="requirement" value="FR-PlaceOrder.decline" /></properties><failure message="assert 1 == 2">record_property = &lt;function record_property.&lt;locals&gt;.append_property at 0x7715169931c0&gt;
+
+    def test_declined_card_is_refused(record_property):
+        record_property("requirement", "FR-PlaceOrder.decline")
+&gt;       assert 1 == 2
+E       assert 1 == 2
+
+test_shop.py:11: AssertionError</failure></testcase><testcase classname="test_shop" name="test_retry_limit[can_retry]" time="0.000" /><testcase classname="test_shop" name="test_gateway_timeout" time="0.000"><skipped type="pytest.skip" message="gateway sandbox down">/junit/test_shop.py:19: gateway sandbox down</skipped></testcase><testcase classname="test_shop" name="test_unrelated" time="0.000" /></testsuite></testsuites>

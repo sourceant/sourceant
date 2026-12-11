@@ -60,3 +60,54 @@ async def test_indexing_registered_files_through_mcp(tmp_path, monkeypatch):
             "index_repository", {"repository": "local/unregistered"}
         )
         assert refused.isError
+
+
+@pytest.mark.asyncio
+async def test_setup_says_what_is_left_one_step_at_a_time(tmp_path, monkeypatch):
+    from src.core.flowspec.store import SQLSpecRepository
+    from src.mcp_server.indexing import add_setup_tool
+
+    monkeypatch.setenv("SOURCEANT_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("SOURCEANT_UI_URL", "http://127.0.0.1:8930")
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "billing.py").write_text("def charge(amount):\n    return amount\n")
+    engine = create_engine(f"sqlite:///{tmp_path / 'index.db'}")
+    code = SQLCodeIndexRepository(engine, create_schema=True)
+    specs = SQLSpecRepository(engine, create_schema=True)
+    chosen = {"model": None}
+    server = create_mcp_server(
+        DefaultContextProvider(code=code),
+        code=code,
+        services=ServiceRegistry(),
+        surface=personal_surface(),
+    )
+    add_index_tools(server, RegisteredFolders(), lambda: code)
+    add_setup_tool(
+        server, RegisteredFolders(), lambda: code, specs, lambda: chosen["model"]
+    )
+
+    async with create_connected_server_and_client_session(server) as session:
+
+        async def setup():
+            result = await session.call_tool("get_setup", {})
+            assert not result.isError, result
+            return result.structuredContent
+
+        first = await setup()
+        assert first["ready"] is False
+        assert "http://127.0.0.1:8930/settings" in first["next"]
+        assert "never ask for the key" in first["next"]
+        assert "use_model_endpoint" in first["next"]
+
+        chosen["model"] = object()
+        assert "sourceant repo add" in (await setup())["next"]
+
+        registered = CliRunner().invoke(
+            repo_group, ["add", str(checkout), "--name", "local/billing"]
+        )
+        assert registered.exit_code == 0, registered.output
+        assert (await setup())["next"] == "Call index_repository for local/billing."
+
+        await session.call_tool("index_repository", {"repository": "local/billing"})
+        assert "draft_spec" in (await setup())["next"]
