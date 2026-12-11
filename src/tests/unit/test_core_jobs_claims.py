@@ -188,6 +188,23 @@ def test_cli_publishes_demand_and_exits_when_idle(tmp_path):
 
     store = store_at(tmp_path)
     jobs = [store.enqueue(JobRequest(lane, "jobs.sweep")) for lane in LANES]
+    measured = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "src.cli.main",
+            "work",
+            "--lane",
+            "all",
+            "--print-demand",
+        ],
+        env={**os.environ, "DATABASE_URL": f"sqlite:///{tmp_path}/jobs.db"},
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    assert int(measured.stdout) == len(jobs)
     report = tmp_path / "workers.json"
     subprocess.run(
         [

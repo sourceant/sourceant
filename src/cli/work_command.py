@@ -75,7 +75,14 @@ def _plugins_are_up() -> None:
     type=click.Path(dir_okay=False, path_type=Path),
     help="Publish worker demand for the database queue to this local file.",
 )
-def work_command(lane, name, poll, max_jobs, max_time, idle_timeout, demand_file):
+@click.option(
+    "--print-demand",
+    is_flag=True,
+    help="Print the required worker count and exit without claiming work.",
+)
+def work_command(
+    lane, name, poll, max_jobs, max_time, idle_timeout, demand_file, print_demand
+):
     """Claim jobs from the selected lanes."""
     if get_engine() is None:
         raise click.ClickException(
@@ -83,8 +90,15 @@ def work_command(lane, name, poll, max_jobs, max_time, idle_timeout, demand_file
             "Background work runs in the request that asked for it instead."
         )
 
-    _plugins_are_up()
+    lanes = LANES if lane == "all" else (lane,)
+    if print_demand:
+        measure = getattr(job_store(), "worker_demand", None)
+        if not callable(measure):
+            raise click.ClickException("This queue cannot report worker demand.")
+        click.echo(measure(lanes))
+        return
 
+    _plugins_are_up()
     store = job_store()
     # Imported here: at module scope these load a model client into every command.
     from src.events.delivery import Deliveries
@@ -101,7 +115,6 @@ def work_command(lane, name, poll, max_jobs, max_time, idle_timeout, demand_file
     service_registry.contribute(JobHandler, ReviewPreviews(), "sourceant_core")
     service_registry.contribute(JobHandler, Manifests(), "sourceant_core")
     service_registry.contribute(JobHandler, Readings(), "sourceant_core")
-    lanes = LANES if lane == "all" else (lane,)
     if BACKGROUND in lanes:
         sweeper.arrange(store)
 

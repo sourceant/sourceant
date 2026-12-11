@@ -30,6 +30,8 @@ docker run -d --name sourceant-worker \
   ghcr.io/sourceant/sourceant:latest work --lane interactive
 ```
 
+Run `sourceant work --lane all --print-demand` from the API container to read how many workers the database queue needs, including when no worker is running. It prints one integer and exits without claiming work. Choose a lane to measure that lane alone.
+
 For a database queue, one worker can serve all three lanes and publish how many workers the instance needs.
 
 ```sh
