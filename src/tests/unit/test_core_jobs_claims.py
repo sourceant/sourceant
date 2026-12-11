@@ -185,20 +185,25 @@ def test_cli_publishes_demand_and_exits_when_idle(tmp_path):
     import os
     import subprocess
     import sys
+    from pathlib import Path
 
     store = store_at(tmp_path)
     jobs = [store.enqueue(JobRequest(lane, "jobs.sweep")) for lane in LANES]
+    launcher = str(Path(__file__).resolve().parents[3] / "sourceant")
+    env = {
+        **os.environ,
+        "DATABASE_URL": f"sqlite:///{tmp_path}/jobs.db",
+        "PATH": os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]]),
+    }
     measured = subprocess.run(
         [
-            sys.executable,
-            "-m",
-            "src.cli.main",
+            launcher,
             "work",
             "--lane",
             "all",
             "--print-demand",
         ],
-        env={**os.environ, "DATABASE_URL": f"sqlite:///{tmp_path}/jobs.db"},
+        env=env,
         capture_output=True,
         text=True,
         check=True,
@@ -208,9 +213,7 @@ def test_cli_publishes_demand_and_exits_when_idle(tmp_path):
     report = tmp_path / "workers.json"
     subprocess.run(
         [
-            sys.executable,
-            "-m",
-            "src.cli.main",
+            launcher,
             "work",
             "--lane",
             "all",
@@ -219,7 +222,7 @@ def test_cli_publishes_demand_and_exits_when_idle(tmp_path):
             "--demand-file",
             str(report),
         ],
-        env={**os.environ, "DATABASE_URL": f"sqlite:///{tmp_path}/jobs.db"},
+        env=env,
         check=True,
         timeout=60,
     )
