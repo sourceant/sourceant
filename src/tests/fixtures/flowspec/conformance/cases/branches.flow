@@ -1,0 +1,16 @@
+actor U person "User"
+actor G external "Gateway"
+flow F "Flow"
+  start: U -> U : begin
+  on yes "Yes"  # expect: error on-without-await
+    a: U -> U : agree
+  ask: U -> G : ask | await ok, no, later  # expect: warning unhandled-answer
+  on maybe "Maybe"  # expect: error unknown-answer
+    b: U -> U : wait
+  on no "No"
+    c: U -> U : refuse
+    goto nowhere  # expect: error unknown-step
+  if true "Always"  # expect: error empty-branch
+  end Done "Done"
+scenario S "Runs"
+  expect Done

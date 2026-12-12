@@ -1,0 +1,192 @@
+{
+ "total_count": 2,
+ "incomplete_results": false,
+ "items": [
+  {
+   "name": "context.py",
+   "path": "src/plugins/builtin/code_reviewer/context.py",
+   "sha": "9c276f8a4779e6f199236e24cc02809b584369c8",
+   "url": "https://api.github.com/repositories/922971929/contents/src/plugins/builtin/code_reviewer/context.py?ref=e01aa84a05ebc2a465d19b4e08336dae2b26dea6",
+   "git_url": "https://api.github.com/repositories/922971929/git/blobs/9c276f8a4779e6f199236e24cc02809b584369c8",
+   "html_url": "https://github.com/sourceant/sourceant/blob/e01aa84a05ebc2a465d19b4e08336dae2b26dea6/src/plugins/builtin/code_reviewer/context.py",
+   "repository": {
+    "id": 922971929,
+    "node_id": "MDEwOlJlcG9zaXRvcnk5MjI5NzE5Mjk=",
+    "name": "sourceant",
+    "full_name": "sourceant/sourceant",
+    "owner": {
+     "id": 196642685,
+     "node_id": "O_kgDOC7iHfQ",
+     "login": "sourceant",
+     "avatar_url": "https://avatars.githubusercontent.com/u/196642685?v=4",
+     "gravatar_id": "",
+     "url": "https://api.github.com/users/sourceant",
+     "html_url": "https://github.com/sourceant",
+     "type": "Organization",
+     "site_admin": false,
+     "followers_url": "https://api.github.com/users/sourceant/followers",
+     "following_url": "https://api.github.com/users/sourceant/following{/other_user}",
+     "gists_url": "https://api.github.com/users/sourceant/gists{/gist_id}",
+     "starred_url": "https://api.github.com/users/sourceant/starred{/owner}{/repo}",
+     "subscriptions_url": "https://api.github.com/users/sourceant/subscriptions",
+     "organizations_url": "https://api.github.com/users/sourceant/orgs",
+     "repos_url": "https://api.github.com/users/sourceant/repos",
+     "events_url": "https://api.github.com/users/sourceant/events{/privacy}",
+     "received_events_url": "https://api.github.com/users/sourceant/received_events"
+    },
+    "private": false,
+    "html_url": "https://github.com/sourceant/sourceant",
+    "description": "Persistent memory for AI coding agents: decisions, rules, API contracts, and system topology served over MCP to Claude Code, Cursor, Codex, and Gemini CLI. Powers AI pull request review, issue triage, and a local-first code graph that syncs to the cloud. Self-hosted, 100+ models via LiteLLM.",
+    "fork": false,
+    "url": "https://api.github.com/repos/sourceant/sourceant",
+    "archive_url": "https://api.github.com/repos/sourceant/sourceant/{archive_format}{/ref}",
+    "assignees_url": "https://api.github.com/repos/sourceant/sourceant/assignees{/user}",
+    "blobs_url": "https://api.github.com/repos/sourceant/sourceant/git/blobs{/sha}",
+    "branches_url": "https://api.github.com/repos/sourceant/sourceant/branches{/branch}",
+    "collaborators_url": "https://api.github.com/repos/sourceant/sourceant/collaborators{/collaborator}",
+    "comments_url": "https://api.github.com/repos/sourceant/sourceant/comments{/number}",
+    "commits_url": "https://api.github.com/repos/sourceant/sourceant/commits{/sha}",
+    "compare_url": "https://api.github.com/repos/sourceant/sourceant/compare/{base}...{head}",
+    "contents_url": "https://api.github.com/repos/sourceant/sourceant/contents/{+path}",
+    "contributors_url": "https://api.github.com/repos/sourceant/sourceant/contributors",
+    "deployments_url": "https://api.github.com/repos/sourceant/sourceant/deployments",
+    "downloads_url": "https://api.github.com/repos/sourceant/sourceant/downloads",
+    "events_url": "https://api.github.com/repos/sourceant/sourceant/events",
+    "forks_url": "https://api.github.com/repos/sourceant/sourceant/forks",
+    "git_commits_url": "https://api.github.com/repos/sourceant/sourceant/git/commits{/sha}",
+    "git_refs_url": "https://api.github.com/repos/sourceant/sourceant/git/refs{/sha}",
+    "git_tags_url": "https://api.github.com/repos/sourceant/sourceant/git/tags{/sha}",
+    "hooks_url": "https://api.github.com/repos/sourceant/sourceant/hooks",
+    "issue_comment_url": "https://api.github.com/repos/sourceant/sourceant/issues/comments{/number}",
+    "issue_events_url": "https://api.github.com/repos/sourceant/sourceant/issues/events{/number}",
+    "issues_url": "https://api.github.com/repos/sourceant/sourceant/issues{/number}",
+    "keys_url": "https://api.github.com/repos/sourceant/sourceant/keys{/key_id}",
+    "labels_url": "https://api.github.com/repos/sourceant/sourceant/labels{/name}",
+    "languages_url": "https://api.github.com/repos/sourceant/sourceant/languages",
+    "merges_url": "https://api.github.com/repos/sourceant/sourceant/merges",
+    "milestones_url": "https://api.github.com/repos/sourceant/sourceant/milestones{/number}",
+    "notifications_url": "https://api.github.com/repos/sourceant/sourceant/notifications{?since,all,participating}",
+    "pulls_url": "https://api.github.com/repos/sourceant/sourceant/pulls{/number}",
+    "releases_url": "https://api.github.com/repos/sourceant/sourceant/releases{/id}",
+    "stargazers_url": "https://api.github.com/repos/sourceant/sourceant/stargazers",
+    "statuses_url": "https://api.github.com/repos/sourceant/sourceant/statuses/{sha}",
+    "subscribers_url": "https://api.github.com/repos/sourceant/sourceant/subscribers",
+    "subscription_url": "https://api.github.com/repos/sourceant/sourceant/subscription",
+    "tags_url": "https://api.github.com/repos/sourceant/sourceant/tags",
+    "teams_url": "https://api.github.com/repos/sourceant/sourceant/teams",
+    "trees_url": "https://api.github.com/repos/sourceant/sourceant/git/trees{/sha}"
+   },
+   "score": 1.0,
+   "text_matches": [
+    {
+     "object_url": "https://api.github.com/repositories/922971929/contents/src/plugins/builtin/code_reviewer/context.py?ref=e01aa84a05ebc2a465d19b4e08336dae2b26dea6",
+     "object_type": "FileContent",
+     "property": "content",
+     "fragment": "    return LinkedKnowledgeSelector(reader) if reader is not None else None\n\n\ndef requirement_selector(services: ServiceRegistry):\n    try:\n        return services.resolve(RequirementSelector)\n    except LookupError:",
+     "matches": [
+      {
+       "text": "requirement_selector",
+       "indices": [
+        81,
+        101
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "large.diff",
+   "path": "src/tests/fixtures/review-overview/large.diff",
+   "sha": "0a42d637e244eccf0b49254e3c6d76abf79f180b",
+   "url": "https://api.github.com/repositories/922971929/contents/src/tests/fixtures/review-overview/large.diff?ref=e01aa84a05ebc2a465d19b4e08336dae2b26dea6",
+   "git_url": "https://api.github.com/repositories/922971929/git/blobs/0a42d637e244eccf0b49254e3c6d76abf79f180b",
+   "html_url": "https://github.com/sourceant/sourceant/blob/e01aa84a05ebc2a465d19b4e08336dae2b26dea6/src/tests/fixtures/review-overview/large.diff",
+   "repository": {
+    "id": 922971929,
+    "node_id": "MDEwOlJlcG9zaXRvcnk5MjI5NzE5Mjk=",
+    "name": "sourceant",
+    "full_name": "sourceant/sourceant",
+    "owner": {
+     "id": 196642685,
+     "node_id": "O_kgDOC7iHfQ",
+     "login": "sourceant",
+     "avatar_url": "https://avatars.githubusercontent.com/u/196642685?v=4",
+     "gravatar_id": "",
+     "url": "https://api.github.com/users/sourceant",
+     "html_url": "https://github.com/sourceant",
+     "type": "Organization",
+     "site_admin": false,
+     "followers_url": "https://api.github.com/users/sourceant/followers",
+     "following_url": "https://api.github.com/users/sourceant/following{/other_user}",
+     "gists_url": "https://api.github.com/users/sourceant/gists{/gist_id}",
+     "starred_url": "https://api.github.com/users/sourceant/starred{/owner}{/repo}",
+     "subscriptions_url": "https://api.github.com/users/sourceant/subscriptions",
+     "organizations_url": "https://api.github.com/users/sourceant/orgs",
+     "repos_url": "https://api.github.com/users/sourceant/repos",
+     "events_url": "https://api.github.com/users/sourceant/events{/privacy}",
+     "received_events_url": "https://api.github.com/users/sourceant/received_events"
+    },
+    "private": false,
+    "html_url": "https://github.com/sourceant/sourceant",
+    "description": "Persistent memory for AI coding agents: decisions, rules, API contracts, and system topology served over MCP to Claude Code, Cursor, Codex, and Gemini CLI. Powers AI pull request review, issue triage, and a local-first code graph that syncs to the cloud. Self-hosted, 100+ models via LiteLLM.",
+    "fork": false,
+    "url": "https://api.github.com/repos/sourceant/sourceant",
+    "archive_url": "https://api.github.com/repos/sourceant/sourceant/{archive_format}{/ref}",
+    "assignees_url": "https://api.github.com/repos/sourceant/sourceant/assignees{/user}",
+    "blobs_url": "https://api.github.com/repos/sourceant/sourceant/git/blobs{/sha}",
+    "branches_url": "https://api.github.com/repos/sourceant/sourceant/branches{/branch}",
+    "collaborators_url": "https://api.github.com/repos/sourceant/sourceant/collaborators{/collaborator}",
+    "comments_url": "https://api.github.com/repos/sourceant/sourceant/comments{/number}",
+    "commits_url": "https://api.github.com/repos/sourceant/sourceant/commits{/sha}",
+    "compare_url": "https://api.github.com/repos/sourceant/sourceant/compare/{base}...{head}",
+    "contents_url": "https://api.github.com/repos/sourceant/sourceant/contents/{+path}",
+    "contributors_url": "https://api.github.com/repos/sourceant/sourceant/contributors",
+    "deployments_url": "https://api.github.com/repos/sourceant/sourceant/deployments",
+    "downloads_url": "https://api.github.com/repos/sourceant/sourceant/downloads",
+    "events_url": "https://api.github.com/repos/sourceant/sourceant/events",
+    "forks_url": "https://api.github.com/repos/sourceant/sourceant/forks",
+    "git_commits_url": "https://api.github.com/repos/sourceant/sourceant/git/commits{/sha}",
+    "git_refs_url": "https://api.github.com/repos/sourceant/sourceant/git/refs{/sha}",
+    "git_tags_url": "https://api.github.com/repos/sourceant/sourceant/git/tags{/sha}",
+    "hooks_url": "https://api.github.com/repos/sourceant/sourceant/hooks",
+    "issue_comment_url": "https://api.github.com/repos/sourceant/sourceant/issues/comments{/number}",
+    "issue_events_url": "https://api.github.com/repos/sourceant/sourceant/issues/events{/number}",
+    "issues_url": "https://api.github.com/repos/sourceant/sourceant/issues{/number}",
+    "keys_url": "https://api.github.com/repos/sourceant/sourceant/keys{/key_id}",
+    "labels_url": "https://api.github.com/repos/sourceant/sourceant/labels{/name}",
+    "languages_url": "https://api.github.com/repos/sourceant/sourceant/languages",
+    "merges_url": "https://api.github.com/repos/sourceant/sourceant/merges",
+    "milestones_url": "https://api.github.com/repos/sourceant/sourceant/milestones{/number}",
+    "notifications_url": "https://api.github.com/repos/sourceant/sourceant/notifications{?since,all,participating}",
+    "pulls_url": "https://api.github.com/repos/sourceant/sourceant/pulls{/number}",
+    "releases_url": "https://api.github.com/repos/sourceant/sourceant/releases{/id}",
+    "stargazers_url": "https://api.github.com/repos/sourceant/sourceant/stargazers",
+    "statuses_url": "https://api.github.com/repos/sourceant/sourceant/statuses/{sha}",
+    "subscribers_url": "https://api.github.com/repos/sourceant/sourceant/subscribers",
+    "subscription_url": "https://api.github.com/repos/sourceant/sourceant/subscription",
+    "tags_url": "https://api.github.com/repos/sourceant/sourceant/tags",
+    "teams_url": "https://api.github.com/repos/sourceant/sourceant/teams",
+    "trees_url": "https://api.github.com/repos/sourceant/sourceant/git/trees{/sha}"
+   },
+   "score": 1.0,
+   "text_matches": [
+    {
+     "object_url": "https://api.github.com/repositories/922971929/contents/src/tests/fixtures/review-overview/large.diff?ref=e01aa84a05ebc2a465d19b4e08336dae2b26dea6",
+     "object_type": "FileContent",
+     "property": "content",
+     "fragment": "@@ -71,6 +72,7 @@ def change_context_resolver(\n         code=durable_code,\n         knowledge=knowledge_selector(services),\n         requirements=requirement_selector(services),\n+        groups=groups(services),\n         impact=impact_preparer(services),\n     )",
+     "matches": [
+      {
+       "text": "requirement_selector",
+       "indices": [
+        146,
+        166
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

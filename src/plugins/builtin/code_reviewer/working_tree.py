@@ -287,6 +287,54 @@ class WorkingTreeReviews:
             return folders.named(LOCAL, repository, register=True)
         return folders.named(LOCAL, repository)
 
+    def _requirements(self, changes, repository: str, suggestions) -> list[dict]:
+        """Each approved requirement the change touches, and whether it holds.
+
+        What is found is also kept, so the requirement page shows it and later
+        reviews of these files start from the requirement.
+        """
+        from src.core.requirements.checking import remember
+        from src.plugins.builtin.code_reviewer.context import (
+            core_acceptance,
+            core_requirements,
+            requirement_checks,
+        )
+
+        workspace = Scope.from_mapping({"workspace": LOCAL})
+        scoped = replace(
+            changes,
+            requirement_scopes=(
+                workspace.extend({"repository": repository}),
+                workspace,
+            ),
+        )
+        try:
+            checks = requirement_checks(self.services, scoped, suggestions or ())
+        except Exception as error:  # noqa: BLE001 - a review stands without them
+            logger.warning("Requirement checks failed: %s", type(error).__name__)
+            return []
+        writer = core_requirements()
+        if checks and writer is not None:
+            remember(
+                checks,
+                writer,
+                core_acceptance(),
+                repository=repository,
+                source_ref=f"local review of {changes.title or repository}",
+                revision=changes.revision or "",
+                actor=LOCAL,
+            )
+        return [
+            {
+                "id": one.requirement.id,
+                "text": one.requirement.summary,
+                "verdict": one.verdict,
+                "files": list(one.files),
+                "reason": one.reason,
+            }
+            for one in checks
+        ]
+
     @review_session
     def review(
         self,
@@ -464,6 +512,10 @@ class WorkingTreeReviews:
 
         if not chosen and configuration.value("review.plan") != "premium":
             answer["note"] = "No skill here bears on what changed."
+            answer["requirements"] = self._requirements(changes, repository, ())
+            answer["ready"] = not any(
+                one["verdict"] == "breaks" for one in answer["requirements"]
+            )
             return answer
 
         judge = reviewer(services)
@@ -667,11 +719,14 @@ class WorkingTreeReviews:
             raise ReviewRefused(502, str(error)) from error
 
         answer["verdicts"] = [verdict_payload(verdict) for verdict in verdicts]
+        answer["requirements"] = self._requirements(
+            changes, repository, review.code_suggestions
+        )
         blocked = any(
             finding.severity == BLOCKING
             for verdict in verdicts
             for finding in verdict.findings
-        )
+        ) or any(one["verdict"] == "breaks" for one in answer["requirements"])
         answer["ready"] = (
             not blocked
             and answer["review"].get("verdict") != "REQUEST_CHANGES"

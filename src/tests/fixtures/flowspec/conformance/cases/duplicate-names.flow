@@ -1,0 +1,9 @@
+actor U person "User"
+actor U service "Again"  # expect: error duplicate-actor
+flow F "Flow"
+  go: U -> U : do it
+  go: U -> U : do it again  # expect: error duplicate-step
+  end Done "Done"
+  end Done "Again"  # expect: error duplicate-outcome, warning unreachable
+scenario S "Runs"
+  expect Done

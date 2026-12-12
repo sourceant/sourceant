@@ -1,0 +1,9 @@
+actor U person "User"
+flow F "First"  # expect: warning flow-without-scenario
+  go: U -> U : do it
+  end Done "Done"
+flow G "Second"  # expect: warning flow-without-scenario
+  go: U -> U : do it
+  end Done "Done"
+scenario S "Which flow?"  # expect: error missing-flow
+  expect Done

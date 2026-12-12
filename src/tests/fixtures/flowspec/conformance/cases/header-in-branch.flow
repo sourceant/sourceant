@@ -1,0 +1,10 @@
+actor U person "User"
+flow F "Flow"
+  trigger "the user starts"
+  go: U -> U : do it
+  if true "Always"
+    pre "too late"  # expect: error header-in-branch
+    again: U -> U : do it again
+  end Done "Done"
+scenario S "Runs"
+  expect Done

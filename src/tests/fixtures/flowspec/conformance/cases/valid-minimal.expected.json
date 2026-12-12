@@ -1,0 +1,11 @@
+{
+  "runs": {
+    "S": {
+      "outcome": "Done",
+      "passed": true
+    }
+  },
+  "requirements": {
+    "FR-F.go": "simulated"
+  }
+}

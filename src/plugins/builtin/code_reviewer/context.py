@@ -98,7 +98,15 @@ def requirement_selector(services: ServiceRegistry):
         reader = services.resolve(RequirementsReader)
     except LookupError:
         reader = core_requirements()
-    return LinkedRequirementSelector(reader) if reader is not None else None
+    if reader is None:
+        return None
+    linked = LinkedRequirementSelector(reader)
+    specs = core_specs()
+    if specs is None:
+        return linked
+    from src.core.flowspec.selection import SpecRequirementSelector
+
+    return SpecRequirementSelector(linked, specs, reader, spec_model(services))
 
 
 def impact_preparer(services: ServiceRegistry):
@@ -189,13 +197,21 @@ def requirements_section(known) -> Optional[str]:
         return None
     lines = [
         "## Requirements This Change Is Answerable To",
-        "Judge the change against these as well as against how it is written.",
+        "Judge the change against these as well as against how it is written. "
+        "A finding that breaks one names its ID in the comment.",
         "",
     ]
     for item in known.requirements:
         part_of = (known.requirement_groups or {}).get(item.id, "")
         where = f" [{part_of}]" if part_of else ""
         lines.append(f"- {item.id} ({item.status}){where}: {item.summary}")
+        spec = (item.properties or {}).get("spec") or {}
+        if spec.get("conditions"):
+            lines.append(f"  Only when: {'; '.join(spec['conditions'])}")
+        if spec.get("rules"):
+            lines.append(f"  Enforces: {', '.join(spec['rules'])}")
+        if spec.get("when"):
+            lines.append(f"  Holds when: {spec['when']}")
     lines.append("")
     return "\n".join(lines)
 
@@ -422,6 +438,31 @@ def core_requirements():
     return _reachable(SQLRequirementsRepository)
 
 
+def core_specs():
+    from sqlalchemy import inspect
+    from src.config.db import get_engine
+    from src.core.flowspec.store import SQLSpecRepository
+
+    engine = get_engine()
+    try:
+        if engine is None or not inspect(engine).has_table("specs"):
+            return None
+    except Exception as error:
+        logger.warning(f"Reviewing without specs that could not be read: {error}")
+        return None
+    return SQLSpecRepository(engine)
+
+
+def spec_model(services: ServiceRegistry):
+    def model_for(scope):
+        from src.core.model import provider_for
+        from src.core.settings.configuration import Configuration
+
+        return provider_for(Configuration(workspace=scope.get("workspace")), services)
+
+    return model_for
+
+
 def core_code_index():
     from src.core.code_index import SQLCodeIndexRepository
 
@@ -623,4 +664,70 @@ def _describe(changes) -> str:
             "diff": changes.diff,
         },
         sort_keys=True,
+    )
+
+
+def core_acceptance():
+    from sqlalchemy import inspect
+    from src.config.db import get_engine
+    from src.core.requirements.acceptance_sql import SQLAcceptanceRepository
+
+    engine = get_engine()
+    try:
+        if engine is None or not inspect(engine).has_table("requirement_assessments"):
+            return None
+    except SQLAlchemyError as error:
+        logger.warning(f"Reviewing without acceptance records: {error}")
+        return None
+    return SQLAcceptanceRepository(engine)
+
+
+def requirement_checks(services: ServiceRegistry, changes: ChangeSet, suggestions):
+    """Each requirement the change touches, judged against it.
+
+    The judge sees every candidate rather than the review's shortlist, so a
+    requirement nobody linked yet is still found where the change carries it.
+    """
+    from src.core.requirements import RequirementSelection
+    from src.core.requirements.checking import Finding, check_change
+
+    selector = requirement_selector(services)
+    if selector is None or not changes.diff.strip():
+        return []
+    chosen, seen = [], set()
+    for scope in changes.requirement_scopes or (changes.scope,):
+        selection = RequirementSelection(
+            scope=scope,
+            paths=changes.paths,
+            title=changes.title,
+            description=changes.description,
+            diff=changes.diff,
+            repository=str(changes.scope.get("repository") or ""),
+        )
+        try:
+            found = (
+                selector.candidates(selection)
+                if hasattr(selector, "candidates")
+                else selector.select(selection)
+            )
+        except (ValueError, LookupError, SQLAlchemyError) as error:
+            logger.warning(f"Requirements for {scope} could not be read: {error}")
+            continue
+        for item in found:
+            if item.id not in seen and item.status != "retired":
+                seen.add(item.id)
+                chosen.append((scope, item))
+    if not chosen:
+        return []
+    return check_change(
+        spec_model(services)(chosen[0][0]),
+        chosen[:200],
+        title=changes.title,
+        description=changes.description,
+        diff=changes.diff,
+        paths=changes.paths,
+        findings=[
+            Finding(one.file_name, one.start_line, one.comment)
+            for one in suggestions or ()
+        ],
     )

@@ -1,0 +1,43 @@
+# The behaviour the look example in language.md section 12 stages.
+system "Reset Reference"
+version 0.2
+
+actor User   person   "User"
+actor WebApp ui       "Web App"
+actor Auth   service  "Auth Service"
+actor Mailer external "Email Provider"
+
+entity Account "The account"
+  email    : text = "ana@example.com"
+  exists   : bool = true
+  sessions : number = 2
+
+entity Token "The reset token"
+  status : NONE | ISSUED = NONE
+
+entity Requests "Reset emails this hour"
+  sent : number = 0
+
+flow RequestReset "Ask for a reset link"
+  trigger "the User asks for a reset link"
+  ask:    User -> WebApp : enter the email address
+  submit: WebApp -> Auth : request a reset link
+  if not Account.exists "No account uses that address"
+    pretend: Auth -> WebApp : answer that a link is on its way if the address has an account
+    end Unknown "Nothing is sent"
+  send:    Auth -> Mailer : send the reset link | Token.status = ISSUED | Requests.sent += 1 | await delivered, bounced
+  on bounced "The email cannot be delivered"
+    end Bounced "The token stays unused"
+  confirm: Auth -> WebApp : answer that a link is on its way if the address has an account
+  end Sent "A link is on its way"
+
+scenario LinkSent "A known address asks"
+  expect Sent
+
+scenario UnknownEmail "An unknown address asks"
+  given Account.exists = false
+  expect Unknown
+
+scenario Bounce "The email bounces"
+  answer send = bounced
+  expect Bounced

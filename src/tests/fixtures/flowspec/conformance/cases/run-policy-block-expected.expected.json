@@ -1,0 +1,9 @@
+{
+  "runs": {
+    "Refused": {"outcome": null, "passed": true},
+    "Short": {"outcome": null, "passed": true},
+    "Paid": {"outcome": "Done", "passed": true},
+    "Wrong": {"outcome": null, "passed": false},
+    "Never": {"outcome": "Done", "passed": false}
+  }
+}

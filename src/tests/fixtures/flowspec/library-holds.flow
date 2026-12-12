@@ -1,0 +1,225 @@
+system "Lending Library"
+version 0.2
+purpose "Let members borrow book copies, place holds when all copies are out, and collect held copies before they pass to the next person in line."
+
+# ---------- Structure ----------
+actor Member   person  "Member"          "A person who borrows books from the library"
+actor Desk     ui      "Front Desk"       "The library desk screen where staff handle borrowing and returns"
+actor Loans    service "Loan Service"     "Tracks loans, renewals and due dates"
+actor Holds    service "Hold Service"     "Tracks holds and the order in which they were placed"
+
+entity Book "A title in the library"
+  copies_out : number = 0
+  copies     : number = 1
+  available  : number := Book.copies - Book.copies_out
+
+entity Loan "The single loan being tracked in this run"
+  status    : NONE | ACTIVE | DUE | RETURNED = NONE
+  status moves NONE -> ACTIVE
+  status moves ACTIVE -> RETURNED
+  status moves ACTIVE -> DUE
+  status moves DUE -> RETURNED
+  renewals  : number = 0
+  days_left : number = 21
+
+entity Hold "The first hold in line for the book"
+  status    : NONE | WAITING | READY | EXPIRED | COLLECTED | CANCELLED = NONE
+  status moves NONE -> WAITING
+  status moves WAITING -> READY
+  status moves WAITING -> CANCELLED
+  status moves READY -> COLLECTED
+  status moves READY -> EXPIRED
+  status moves EXPIRED -> READY
+  days_left : number = 3
+
+entity MemberRecord "Fines owed by the member"
+  fines : number = 0
+
+# ---------- Constraints ----------
+rule may_borrow  "A member who owes more than 10 in fines cannot borrow." when MemberRecord.fines <= 10
+rule may_hold    "A member who owes more than 10 in fines cannot place holds." when MemberRecord.fines <= 10
+rule can_renew   "A loan can be renewed at most twice." when Loan.renewals < 2
+rule no_holds    "A loan cannot be renewed when someone holds the book." when Hold.status != WAITING and Hold.status != READY
+
+policy borrow_ok "Only a member who owes 10 or less in fines can borrow." for Desk when MemberRecord.fines <= 10
+policy hold_ok   "Only a member who owes 10 or less in fines can place holds." for Desk when MemberRecord.fines <= 10
+
+invariant copies_sane "Copies out never exceeds the number of copies." when Book.copies_out <= Book.copies
+
+# ---------- Behaviour ----------
+flow Borrow "Borrow a copy of a book"
+  trigger "a Member asks to borrow a copy of a book"
+  pre "the book has at least one copy available"
+
+  check:  Member -> Desk : ask to borrow the book
+  if Book.available < 1 "No copy is available"
+    all_out: Desk -> Member : explain that every copy is out
+    end AllOut "Nothing is borrowed; the member may place a hold"
+
+  check_fines: Desk -> Loans : check the member's fines
+  if MemberRecord.fines > 10 "The member owes more than 10 in fines"
+    refuse: Desk -> Member : explain that borrowing is blocked until fines are paid
+    end FinesBlocked "Nothing is borrowed"
+
+  lend:   Desk -> Loans : record the loan | Loan.status = ACTIVE | Book.copies_out += 1
+  confirm: Desk -> Member : confirm the due date in 21 days
+  end Borrowed "The member has a copy on loan for 21 days"
+
+flow Renew "Renew a loan"
+  trigger "a Member asks to renew a loan"
+  pre "the member has an active loan"
+
+  ask:     Member -> Desk : ask to renew the loan
+  if not can_renew "The loan has already been renewed twice"
+    too_many: Desk -> Member : explain that no renewals remain
+    end NoRenewals "The loan is unchanged"
+
+  if not no_holds "Someone is holding the book"
+    held: Desk -> Member : explain that the loan cannot be renewed while the book is held
+    end HeldNoRenew "The loan is unchanged"
+
+  renew:   Desk -> Loans : extend the loan by 21 days | Loan.renewals += 1 | Loan.days_left += 21
+  confirm: Desk -> Member : confirm the new due date
+  end Renewed "The loan is extended by 21 days"
+
+flow Return "Return a copy of a book"
+  trigger "a Member brings a copy back"
+  pre "the member has the copy on loan"
+
+  accept:  Desk -> Loans : record the return | Book.copies_out -= 1 | Loan.status = RETURNED
+  question OQ1 "Does returning a copy clear the member's fines, or are fines settled separately?"
+  if Hold.status == WAITING "Someone holds the book"
+    set_aside: Desk -> Holds : set the copy aside for the first person in line | Hold.status = READY | Hold.days_left = 3
+    end HeldForNext "The copy is set aside for the first person in line for three days"
+
+  shelve:  Desk -> Loans : return the copy to the shelf
+  end Returned "The copy is back in circulation"
+
+flow PlaceHold "Place a hold on a book"
+  trigger "a Member asks to hold a book whose copies are all out"
+  pre "every copy of the book is out"
+
+  ask:     Member -> Desk : ask to place a hold
+  check_fines: Desk -> Holds : check the member's fines
+  if MemberRecord.fines > 10 "The member owes more than 10 in fines"
+    refuse: Desk -> Member : explain that holds are blocked until fines are paid
+    end FinesBlocked "No hold is placed"
+
+  place:   Desk -> Holds : add the member to the end of the line | Hold.status = WAITING
+  confirm: Desk -> Member : confirm the hold and the position in line
+  end HoldPlaced "The member is in line for the next copy"
+
+flow Collect "Collect a held copy"
+  trigger "a Member comes to collect a held copy"
+  pre "the copy is set aside for the member"
+
+  ask:     Member -> Desk : ask to collect the held copy
+  if Hold.days_left <= 0 "The three days have passed"
+    expire: Desk -> Holds : pass the copy to the next person in line | Hold.status = EXPIRED
+    tell:   Desk -> Member : explain that the hold has expired and passed on
+    end HoldExpired "The copy is passed to the next person in line"
+
+  give:    Desk -> Loans : hand the copy over | Hold.status = COLLECTED | Book.copies_out += 1 | Loan.status = ACTIVE
+  confirm: Desk -> Member : confirm the due date in 21 days
+  end Collected "The member has collected the copy on loan for 21 days"
+
+# ---------- Examples ----------
+scenario BorrowAvailable "A copy is available and the member owes nothing"
+  for Borrow
+  expect Borrowed
+  expect Book.copies_out == 1
+  expect Loan.status == ACTIVE
+
+scenario BorrowAllOut "Every copy is out"
+  for Borrow
+  given Book.copies = 1
+  given Book.copies_out = 1
+  expect AllOut
+  expect Book.copies_out == 1
+
+scenario BorrowBlockedByFines "The member owes more than 10"
+  for Borrow
+  given MemberRecord.fines = 15
+  expect FinesBlocked
+  expect Book.copies_out == 0
+
+scenario RenewFirstTime "The first renewal is allowed"
+  for Renew
+  given Loan.status = ACTIVE
+  given Book.copies_out = 1
+  expect Renewed
+  expect Loan.renewals == 1
+
+scenario RenewTwiceUsed "No renewals remain"
+  for Renew
+  given Loan.status = ACTIVE
+  given Loan.renewals = 2
+  given Book.copies_out = 1
+  expect NoRenewals
+  expect Loan.renewals == 2
+
+scenario RenewWithHold "Someone holds the book"
+  for Renew
+  given Loan.status = ACTIVE
+  given Book.copies_out = 1
+  given Hold.status = WAITING
+  expect HeldNoRenew
+  expect Loan.renewals == 0
+
+scenario ReturnNoHold "A copy comes back with no holds"
+  for Return
+  given Book.copies = 1
+  given Book.copies_out = 1
+  given Loan.status = ACTIVE
+  expect Returned
+  expect Book.copies_out == 0
+
+scenario ReturnWithHold "A copy comes back while someone holds the book"
+  for Return
+  given Book.copies = 1
+  given Book.copies_out = 1
+  given Loan.status = ACTIVE
+  given Hold.status = WAITING
+  expect HeldForNext
+  expect Hold.status == READY
+  expect Hold.days_left == 3
+
+scenario PlaceHoldOk "A member joins the line"
+  for PlaceHold
+  given Book.copies = 1
+  given Book.copies_out = 1
+  expect HoldPlaced
+  expect Hold.status == WAITING
+
+scenario PlaceHoldBlocked "The member owes more than 10"
+  for PlaceHold
+  given Book.copies = 1
+  given Book.copies_out = 1
+  given MemberRecord.fines = 12
+  expect FinesBlocked
+  expect Hold.status == NONE
+
+scenario CollectInTime "The copy is collected within three days"
+  for Collect
+  given Hold.status = READY
+  given Hold.days_left = 2
+  given Book.copies = 1
+  given Book.copies_out = 0
+  expect Collected
+  expect Hold.status == COLLECTED
+  expect Book.copies_out == 1
+
+scenario CollectTooLate "The three days have passed"
+  for Collect
+  given Hold.status = READY
+  given Hold.days_left = 0
+  given Book.copies = 1
+  given Book.copies_out = 0
+  expect HoldExpired
+  expect Hold.status == EXPIRED
+  expect Book.copies_out == 0
+
+# ---------- Open questions ----------
+question OQ2 "When a hold expires, does the member lose their place entirely or rejoin the end of the line?"
+question OQ3 "Are fines checked only when borrowing and holding, or also when collecting a held copy?"
+question OQ4 "How is the three-day collection window measured: calendar days or opening days?"

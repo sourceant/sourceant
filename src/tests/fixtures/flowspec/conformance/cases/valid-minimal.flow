@@ -1,0 +1,10 @@
+actor U person "User"
+actor A service "App"
+entity Box
+  n : number = 0
+flow F "Flow"
+  go: U -> A : do it | Box.n += 1
+  end Done "Done"
+scenario S "Runs"
+  expect Done
+  expect Box.n == 1

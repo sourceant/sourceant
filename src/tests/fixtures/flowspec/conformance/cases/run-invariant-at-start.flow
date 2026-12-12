@@ -1,0 +1,10 @@
+actor U person "User"
+entity Box
+  n : number = 0
+invariant small "The box holds at most 3." when Box.n <= 3
+flow F "Flow"
+  go: U -> U : do it
+  end Done "Done"
+scenario S "Starts too full"  # expect: error scenario-failed
+  given Box.n = 4
+  expect Done

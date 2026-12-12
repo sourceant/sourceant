@@ -188,7 +188,26 @@ def read_reviews(
 ):
     """The last few, newest first."""
     found = reviews.recent(repository=repository, limit=max(1, min(limit, 100)))
-    return success_response([{**kept(review), "review": {}} for review in found])
+    return success_response(
+        [
+            {**kept(review), "review": {}, "outcome": outcome(review.answer)}
+            for review in found
+        ]
+    )
+
+
+def outcome(answer) -> dict[str, Any]:
+    """What a list says about a review without carrying its findings."""
+    answer = dict(answer or {})
+    return {
+        "ready": bool(answer.get("ready", True)),
+        "judged": bool(answer.get("review")),
+        "breaks": sum(
+            1
+            for one in answer.get("requirements") or []
+            if one.get("verdict") == "breaks"
+        ),
+    }
 
 
 @router.get("/{identifier}", dependencies=[Depends(require_local)])

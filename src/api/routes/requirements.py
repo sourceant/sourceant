@@ -1,6 +1,6 @@
 from dataclasses import asdict
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -22,6 +22,7 @@ from src.core.requirements import (
     RequirementsRepository,
     SQLRequirementsRepository,
 )
+from src.core.flowspec.service import guard_edit
 from src.core.grouping import groups as grouping
 from src.core.requirements.grouping import TYPE as REQUIREMENT
 from src.core.responses import success_response
@@ -92,6 +93,13 @@ def write_scope(user: dict, repo: str) -> Scope:
     if not scopes:
         raise HTTPException(403, "Repository is outside this workspace")
     return scopes[0]
+
+
+def spec_owned(store, scope: Scope, requirement_id: str) -> None:
+    try:
+        guard_edit(store, scope, requirement_id)
+    except PermissionError as error:
+        raise HTTPException(409, str(error)) from error
 
 
 class RequirementInput(BaseModel):
@@ -276,6 +284,7 @@ def put(
         item = Requirement(**payload.model_dump(exclude={"repo"}))
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
+    spec_owned(store, scope, item.id)
     with acting_as(str(user.get("user_id") or "local")):
         store.put(scope, item)
     return success_response(asdict(item))
@@ -370,8 +379,10 @@ def remove(
     user: dict = Depends(get_current_user),
     store=Depends(get_requirements),
 ):
+    scope = write_scope(user, repo)
+    spec_owned(store, scope, identifier)
     with acting_as(str(user.get("user_id") or "local")):
-        store.remove(write_scope(user, repo), identifier)
+        store.remove(scope, identifier)
     return success_response({"deleted": True})
 
 
@@ -437,6 +448,41 @@ def list_evidence(
     store=Depends(get_acceptance),
 ):
     return success_response(store.evidence(write_scope(user, repo), limit, offset))
+
+
+class TestOutcome(BaseModel):
+    requirement_id: str = Field(min_length=1, max_length=255)
+    outcome: Literal["passed", "failed"]
+    tests: list[str] = Field(min_length=1, max_length=200)
+    message: str = Field(default="", max_length=4_000)
+
+
+class TestRun(BaseModel):
+    source_ref: str = Field(min_length=1, max_length=2_000)
+    revision: str = Field(default="", max_length=255)
+    results: list[TestOutcome] = Field(min_length=1, max_length=500)
+
+
+@router.post("/results")
+def record_test_results(
+    payload: TestRun,
+    repo: str = "",
+    user: dict = Depends(get_current_user),
+    store=Depends(get_acceptance),
+):
+    """Test results from CI, one per requirement the tests name."""
+    from src.core.requirements.results import record_run
+
+    return success_response(
+        record_run(
+            store,
+            write_scope(user, repo),
+            payload.source_ref,
+            payload.revision,
+            [one.model_dump() for one in payload.results],
+            str(user["user_id"]),
+        )
+    )
 
 
 @router.post("/assessments")

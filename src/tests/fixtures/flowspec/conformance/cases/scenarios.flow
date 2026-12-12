@@ -1,0 +1,18 @@
+actor U person "User"
+actor G external "Gateway"
+flow F "Flow"
+  go: U -> U : do it
+  ask: U -> G : ask | await ok, no
+  on no "No"
+    end Refused "Refused"
+  end Done "Done"
+scenario S "Runs"
+  using Missing  # expect: error unknown-fixture
+  answer go = ok  # expect: error answer-without-await
+  answer ask = maybe  # expect: error unknown-answer
+  expect Finished  # expect: error unknown-outcome
+scenario T "Blocked by nothing"
+  expect blocked by Nothing  # expect: error unknown-rule
+scenario M "Blocked and ending"
+  expect Done
+  expect blocked by Nothing  # expect: error unknown-rule, error syntax

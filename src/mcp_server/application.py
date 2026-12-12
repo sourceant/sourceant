@@ -218,6 +218,7 @@ def _assemble(surface: Surface):
         groups=groups(requirements=requirements),
         surface=surface,
         skills=skills,
+        specs=_specs(acceptance_engine),
     )
     if surface.reaches_checkout:
         from src.core.repositories import RepositoryRegistry
@@ -238,6 +239,20 @@ def _assemble(surface: Surface):
                     return fallback
 
             add_index_tools(server, repositories, read_index)
+
+            from src.core.environment import LOCAL
+            from src.core.model import provider_for
+            from src.core.settings.configuration import Configuration
+            from src.mcp_server.indexing import add_model_endpoint_tool, add_setup_tool
+
+            add_setup_tool(
+                server,
+                repositories,
+                read_index,
+                _specs(acceptance_engine),
+                lambda: provider_for(Configuration(workspace=LOCAL), service_registry),
+            )
+            add_model_endpoint_tool(server)
     return server
 
 
@@ -258,6 +273,16 @@ def _repositories(engine):
         _resolving_code_index(engine),
         _requirements(engine, knowledge),
     )
+
+
+def _specs(engine):
+    from sqlalchemy import inspect
+
+    if engine is None or not inspect(engine).has_table("specs"):
+        return None
+    from src.core.flowspec.store import SQLSpecRepository
+
+    return SQLSpecRepository(engine)
 
 
 def _requirements(engine, knowledge):

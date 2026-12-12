@@ -1,0 +1,226 @@
+# Flowspec 0.2 specification for SourceAnt requirements
+
+system "SourceAnt requirements"
+version 0.2
+purpose "Turn a description of what a system should do into requirements a person approves, then check code against them on a developer's machine and in the hosted workspace."
+
+# ---------- Structure ----------
+actor Developer person "Developer" "Person who reads, approves and pushes specs"
+actor Agent ui "Coding agent" "Model-driven agent connected to SourceAnt over MCP"
+actor SourceAnt service "SourceAnt" "Drafts specs, checks code against approved requirements and records status"
+actor CLI ui "CLI" "The sourceant command on the developer's machine or in CI"
+actor Dashboard ui "Dashboard" "The hosted workspace's web pages"
+
+entity ModelChoice "The model chosen on this machine"
+  chosen : bool = true
+
+entity Spec "A spec and its current revision"
+  exists       : bool = false
+  compiles     : bool = true
+  changed      : bool = false
+  approved     : bool = false
+  checks_code  : bool = false
+  hosted_draft : bool = false
+
+entity Finding "A blocking finding from fresh reviewers"
+  open : bool = false
+
+entity Change "A change in a working tree"
+  breaks : bool = false
+  ready  : bool = true
+
+entity Test "A test in a JUnit report"
+  names_requirement : bool = true
+  passed            : bool = true
+
+entity Requirement "An approved requirement a test names, judged one at a time"
+  met : bool = false
+
+entity Run "A CLI verify run"
+  failed : bool = false
+
+entity Request "A request to read specs"
+  on_this_machine : bool = true
+  has_credentials : bool = false
+
+# ---------- Constraints ----------
+invariant only_approved_checks "Nothing checks code against a spec until a person approves it."  when not Spec.checks_code or Spec.approved
+rule links_per_environment "A spec link opens the local agent's page on a machine and the dashboard's page in the hosted workspace."  # expect: warning unused-rule
+rule settings_page "When no model is chosen, the refusal names the settings page of the local agent."  # expect: warning unused-rule
+rule fresh_reviewers "Fresh reviewers are model readers that never saw the conversation that produced the spec."  # expect: warning unused-rule
+rule own_repository "A review applies only the approved requirements of the repository under review and of the workspace, never another repository's."  # expect: warning unused-rule
+
+# ---------- Behaviour ----------
+flow Draft "Draft a spec from a description"
+  trigger "a coding agent asks SourceAnt to draft a spec from a short description"
+  pre "the coding agent is connected to SourceAnt over MCP"
+
+  ask: Agent -> SourceAnt : ask for a spec drafted from a short description
+  if not ModelChoice.chosen "No model is chosen on this machine"
+    refuse: SourceAnt -> Agent : refuse, saying where to choose a model, and save nothing
+    end Refused "Nothing is drafted"
+
+  draft: SourceAnt -> SourceAnt : draft, compile and save the spec as a draft | Spec.exists = true
+  link: SourceAnt -> Agent : answer with a link to the spec's page
+  end Drafted "A draft exists that checks no code"
+
+flow Approve "Approve the current revision"
+  trigger "the developer approves a spec on its page"
+  pre "the spec exists"
+
+  read: Developer -> SourceAnt : read the spec and approve its current revision
+  if not Spec.compiles "The spec does not compile"
+    no_compile: SourceAnt -> Developer : refuse approval until the errors are fixed
+    end NotCompiled "The spec stays a draft"
+  if Finding.open "A blocking finding is neither fixed nor contested"
+    no_finding: SourceAnt -> Developer : refuse approval until the finding is fixed or contested
+    end Blocked "The spec stays a draft"
+  if Spec.changed "The spec changed after the revision being approved"
+    no_stale: SourceAnt -> Developer : refuse approving the old revision
+    end Stale "The spec stays a draft"
+
+  approve: SourceAnt -> SourceAnt : approve the revision | Spec.approved = true | Spec.checks_code = true
+  end Approved "Reviews and test runs check code against it"
+
+flow Review "Review a working tree"
+  trigger "a local review of a working tree runs"
+  pre "the repository has approved requirements"
+
+  check: SourceAnt -> SourceAnt : judge each approved requirement the change touches as holds or breaks, with files and a reason
+  record: SourceAnt -> SourceAnt : record each judgement as review evidence naming the review
+  if Change.breaks "The change breaks an approved requirement"
+    not_ready: SourceAnt -> Developer : report the work not ready, even when no skill finds anything | Change.ready = false
+    end NotReady "The work is not ready"
+
+  ready: SourceAnt -> Developer : report which requirements hold
+  end Ready "The work is ready as far as requirements go"
+
+flow Verify "Record a JUnit run"
+  trigger "the CLI's verify command reads a JUnit report"
+  pre "the report's tests name requirements as a property or [ID] in the name"
+
+  read_report: CLI -> SourceAnt : send each named requirement with its tests and outcome
+  if not Test.names_requirement "No test names a requirement"
+    nothing: CLI -> Developer : say no test names a requirement, and record nothing
+    end Ignored "The run counts for nothing"
+  if not Test.passed "Some test naming a requirement failed"
+    mark_failed: SourceAnt -> CLI : mark each requirement whose tests failed as not met, judged one requirement at a time, and report IDs it does not know as unknown | Requirement.met = false | Run.failed = true
+
+  judge_all: SourceAnt -> CLI : judge every named requirement on its own, marking each one met when all its tests passed and not met otherwise, whatever the other requirements' tests did
+  if Run.failed "Any named requirement's tests failed"
+    exit_failure: CLI -> Developer : exit with a failure so CI fails
+    end Mixed "Each named requirement is judged on its own and CI fails because at least one is not met"
+
+  mark_met: SourceAnt -> CLI : mark the requirement met, whatever the other requirements' tests did | Requirement.met = true
+  end Met "The requirement is met"
+
+flow Read "Read where requirements stand"
+  trigger "the developer, the CLI or the coding agent reads a spec"
+  pre "the spec exists"
+
+  if not Request.on_this_machine "The request comes from elsewhere"
+    if not Request.has_credentials "It carries no credentials"
+      refuse_read: SourceAnt -> Developer : refuse the request
+      end Unread "Nothing is shown"
+
+  show: SourceAnt -> Developer : show each requirement as met, failing, no test result, scenario only or no scenario, with its linked code
+  end Shown "Everyone sees the same status"
+
+flow Push "Copy a spec to the hosted workspace"
+  trigger "the developer pushes a spec with the CLI"
+  pre "the developer is signed in to the hosted workspace"
+
+  push: CLI -> Dashboard : copy the spec's source to the hosted workspace | Spec.hosted_draft = true
+  arrive: Dashboard -> Developer : answer with the dashboard link to the draft, to be approved again
+  end Pushed "The hosted workspace has it as a draft"
+
+# ---------- Examples ----------
+scenario drafts_with_a_link "A chosen model drafts and links"
+  for Draft
+  expect Drafted
+  expect Spec.exists == true
+  expect Spec.checks_code == false
+
+scenario refuses_without_a_model "No model chosen"
+  for Draft
+  given ModelChoice.chosen = false
+  expect Refused
+  expect Spec.exists == false
+
+scenario approves "A compiling spec with nothing open"
+  for Approve
+  given Spec.exists = true
+  expect Approved
+  expect Spec.checks_code == true
+
+scenario refuses_errors "The spec does not compile"
+  for Approve
+  given Spec.compiles = false
+  expect NotCompiled
+  expect Spec.approved == false
+
+scenario refuses_open_blockers "A blocker is open"
+  for Approve
+  given Finding.open = true
+  expect Blocked
+
+scenario refuses_stale_revision "Approving an old revision"
+  for Approve
+  given Spec.changed = true
+  expect Stale
+
+scenario breaking_is_not_ready "The change breaks a requirement"
+  for Review
+  given Change.breaks = true
+  expect NotReady
+  expect Change.ready == false
+
+scenario holding_is_ready "The change keeps every requirement"
+  for Review
+  expect Ready
+  expect Change.ready == true
+
+scenario passing_tests_meet "Every test naming it passed"
+  for Verify
+  expect Met
+  expect Requirement.met == true
+  expect Run.failed == false
+
+scenario failing_test_fails_ci "A test naming a requirement failed"
+  for Verify
+  given Test.passed = false
+  expect Mixed
+  expect Run.failed == true
+
+scenario failing_requirement_still_reported "The failing requirement is marked not met"
+  for Verify
+  given Test.passed = false
+  expect Mixed
+  expect Requirement.met == false
+  expect Run.failed == true
+
+scenario unnamed_tests_count_for_nothing "No test names a requirement"
+  for Verify
+  given Test.names_requirement = false
+  expect Ignored
+  expect Requirement.met == false
+
+scenario reads_on_this_machine "Reading on this machine needs no sign-in"
+  for Read
+  expect Shown
+
+scenario reads_elsewhere_signed_in "Reading elsewhere with credentials"
+  for Read
+  given Request.on_this_machine = false
+  given Request.has_credentials = true
+  expect Shown
+
+scenario refuses_strangers "Reading elsewhere without credentials"
+  for Read
+  given Request.on_this_machine = false
+  expect Unread
+
+scenario pushes_as_a_draft "Pushing to the hosted workspace"
+  for Push
+  expect Pushed
+  expect Spec.hosted_draft == true

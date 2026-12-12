@@ -1,0 +1,8 @@
+actor U person "User"
+entity Box
+  n : number = 0
+flow F "Flow"  # expect: warning no-final-end
+  spin: U -> U : spin | Box.n += 1
+  goto spin
+scenario S "Never ends"  # expect: error scenario-failed
+  expect Box.n > 0

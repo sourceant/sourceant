@@ -1,0 +1,9 @@
+actor U person "User"
+entity Box
+  a : number
+    b : number  # expect: error indentation
+flow F "Flow"
+  go: U -> U : do it
+  end Done "Done"
+scenario S "Runs"
+  expect Done

@@ -691,8 +691,7 @@ def test_assessments_use_authenticated_actor_and_keep_workspace_evidence_private
         "recorded_by": "somebody-else",
     }
     missing = client.post("/api/requirements/evidence", json=payload)
-    assert missing.status_code == 422
-    assert missing.json()["detail"][0]["loc"] == ["header", "authorization"]
+    assert missing.status_code == 401
     assert (
         client.post(
             "/api/requirements/evidence",

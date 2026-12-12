@@ -139,6 +139,9 @@ class RequirementSelection:
     description: str = ""
     diff: str = ""
     limit: int = 20
+    #: The repository the changed paths are in. A link recorded for another
+    #: repository's file of the same path does not select its requirement.
+    repository: str = ""
 
     def __post_init__(self) -> None:
         if not 1 <= self.limit <= 100:

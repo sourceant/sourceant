@@ -73,7 +73,7 @@ def default_branch(root: Path) -> str:
         except GitError:
             continue
         if named:
-            return named.rsplit("/", 1)[-1]
+            return named.removeprefix("refs/remotes/origin/")
     for name in ("main", "master", "dev", "develop"):
         try:
             _git(root, "rev-parse", "--verify", "--quiet", name)

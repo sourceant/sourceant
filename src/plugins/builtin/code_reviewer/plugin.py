@@ -43,7 +43,11 @@ from src.core.review_coverage import (
     read_and_unread,
     systems_read,
 )
-from src.plugins.builtin.code_reviewer.context import changed_files
+from src.plugins.builtin.code_reviewer.context import (
+    changed_files,
+    requirement_checks,
+)
+from src.core.requirements.checking import rendered as rendered_checks
 from src.plugins.builtin.code_reviewer.reviewing import CodeReviewer, verdict_from
 from src.plugins.builtin.code_reviewer.prompts import ReviewPrompts
 from src.plugins.builtin.code_reviewer.overview import summarize_changes
@@ -905,52 +909,53 @@ class CodeReviewerPlugin(BasePlugin):
                             ],
                         ),
                     )
-                final_review = CodeReviewer(services=self.services).review(
-                    ChangeSet(
-                        scope=Scope.from_mapping({"repository": repo_full_name}),
-                        configuration=configuration,
-                        knowledge_scopes=(
-                            (
-                                Scope.from_mapping({"repository": repo_full_name}),
-                                Scope.from_mapping({"workspace": workspace}),
-                            )
-                            if workspace
-                            else ()
-                        ),
-                        requirement_scopes=(
-                            (
-                                Scope.from_mapping(
-                                    {
-                                        "workspace": workspace,
-                                        "repository": repo_full_name,
-                                    }
-                                ),
-                                Scope.from_mapping({"workspace": workspace}),
-                            )
-                            if workspace
-                            else ()
-                        ),
-                        impact_scope=(
-                            Scope.from_mapping({"workspace": workspace})
-                            if workspace
-                            else None
-                        ),
-                        files=changed,
-                        revision=pull_request.head_sha or "",
-                        base_revision=pull_request.base_sha or "",
-                        title=pull_request.title or "",
-                        description=getattr(pull_request, "body", "") or "",
-                        diff=raw_diff,
-                        repository_paths=functools.cache(
-                            lambda: tuple(
-                                github.list_paths(
-                                    repository.owner,
-                                    repository.name,
-                                    pull_request.head_sha,
-                                )
-                            )
-                        ),
+                reviewed = ChangeSet(
+                    scope=Scope.from_mapping({"repository": repo_full_name}),
+                    configuration=configuration,
+                    knowledge_scopes=(
+                        (
+                            Scope.from_mapping({"repository": repo_full_name}),
+                            Scope.from_mapping({"workspace": workspace}),
+                        )
+                        if workspace
+                        else ()
                     ),
+                    requirement_scopes=(
+                        (
+                            Scope.from_mapping(
+                                {
+                                    "workspace": workspace,
+                                    "repository": repo_full_name,
+                                }
+                            ),
+                            Scope.from_mapping({"workspace": workspace}),
+                        )
+                        if workspace
+                        else ()
+                    ),
+                    impact_scope=(
+                        Scope.from_mapping({"workspace": workspace})
+                        if workspace
+                        else None
+                    ),
+                    files=changed,
+                    revision=pull_request.head_sha or "",
+                    base_revision=pull_request.base_sha or "",
+                    title=pull_request.title or "",
+                    description=getattr(pull_request, "body", "") or "",
+                    diff=raw_diff,
+                    repository_paths=functools.cache(
+                        lambda: tuple(
+                            github.list_paths(
+                                repository.owner,
+                                repository.name,
+                                pull_request.head_sha,
+                            )
+                        )
+                    ),
+                )
+                final_review = CodeReviewer(services=self.services).review(
+                    reviewed,
                     provider=llm_instance,
                     told=change_guidance,
                     skills=review_skills,
@@ -1012,7 +1017,11 @@ class CodeReviewerPlugin(BasePlugin):
 
                 raise ReviewContinuation("The review will continue automatically")
             also_reported(final_review, analysis)
+            checks = requirement_checks(
+                self.services, reviewed, final_review.code_suggestions
+            )
             if final_review.summary is not None:
+                final_review.summary.requirements = rendered_checks(checks)
                 final_review.summary.systems = systems_read(
                     coverage, final_review.code_suggestions or ()
                 )
@@ -1076,6 +1085,24 @@ class CodeReviewerPlugin(BasePlugin):
                     raise RuntimeError("The review run was stopped before publication")
             else:
                 completed()
+
+            if post and checks:
+                from src.core.requirements.checking import remember
+                from src.plugins.builtin.code_reviewer.context import (
+                    core_acceptance,
+                    core_requirements,
+                )
+
+                writer = core_requirements()
+                if writer is not None:
+                    remember(
+                        checks,
+                        writer,
+                        core_acceptance(),
+                        repository=repo_full_name,
+                        source_ref=pull_request.url,
+                        revision=revision or pull_request.head_sha or "",
+                    )
 
             # Post review to GitHub, unless this is a preview run
             post_result = None

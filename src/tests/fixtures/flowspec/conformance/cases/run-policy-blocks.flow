@@ -1,0 +1,9 @@
+actor U person "User"
+entity Session
+  signed_in : bool = false
+policy signed "Only signed-in users act." for U when Session.signed_in
+flow F "Flow"
+  go: U -> U : do it
+  end Done "Done"
+scenario S "Signed out"  # expect: error scenario-failed
+  expect Done

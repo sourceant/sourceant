@@ -1,0 +1,7 @@
+actor U person "User"
+flow F "Flow"  # expect: warning no-final-end
+  go: U -> U : do it
+  end Done "Done"
+  extra: U -> U : never happens  # expect: warning unreachable
+scenario S "Runs"
+  expect Done

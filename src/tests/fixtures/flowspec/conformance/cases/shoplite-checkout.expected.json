@@ -1,0 +1,58 @@
+{
+  "summary": {
+    "met": 10,
+    "not_met": 4,
+    "pending": 1,
+    "simulated": 3,
+    "uncovered": 0
+  },
+  "runs": {
+    "HappyPath": {
+      "outcome": "Paid",
+      "passed": true
+    },
+    "EmptyCart": {
+      "outcome": "EmptyCart",
+      "passed": true
+    },
+    "OutOfStock": {
+      "outcome": "OutOfStock",
+      "passed": true
+    },
+    "RetryThenPay": {
+      "outcome": "Paid",
+      "passed": true
+    },
+    "ThreeDeclines": {
+      "outcome": "PaymentFailed",
+      "passed": true
+    },
+    "GatewayDown": {
+      "outcome": "GatewayDown",
+      "passed": true
+    }
+  },
+  "requirements": {
+    "FR-PlaceOrder.submit": "met",
+    "FR-PlaceOrder.create": "met",
+    "FR-PlaceOrder.reserve": "met",
+    "FR-PlaceOrder.charge": "met",
+    "FR-PlaceOrder.paid": "met",
+    "FR-PlaceOrder.email": "met",
+    "FR-PlaceOrder.number": "met",
+    "FR-PlaceOrder.show": "met",
+    "FR-PlaceOrder.cancel": "met",
+    "FR-PlaceOrder.show_stock": "met",
+    "FR-PlaceOrder.decline": "not_met",
+    "FR-PlaceOrder.retry": "not_met",
+    "FR-PlaceOrder.release": "not_met",
+    "FR-PlaceOrder.fail": "not_met",
+    "FR-PlaceOrder.refuse": "simulated",
+    "FR-PlaceOrder.release_t": "simulated",
+    "FR-PlaceOrder.fail_t": "simulated",
+    "FR-PlaceOrder.send": "pending",
+    "FR-PlaceOrder.reserve-T": "uncovered",
+    "FR-PlaceOrder.charge-T": "uncovered",
+    "FR-PlaceOrder.send-T": "uncovered"
+  }
+}

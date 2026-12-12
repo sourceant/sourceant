@@ -227,3 +227,99 @@ class TestAwayFromTheLocalServer(BaseTestCase):
         )
 
         assert response.status_code == 403
+
+
+class TestASubscriptionProxyAsTheModel(BaseTestCase):
+    """A coding agent points SourceAnt at a CLI to API proxy over MCP, and the
+    person sees the result in their settings."""
+
+    @pytest.fixture(autouse=True)
+    def machine(self, monkeypatch):
+        monkeypatch.setattr("src.api.routes.code.LOCAL_MODE", True)
+        monkeypatch.setenv("SOURCEANT_AGENT_URL", "http://host.docker.internal:8930")
+        yield
+        for key in ("model.base_url", "model.api_key", "model.name"):
+            self.client.delete("/api/local/settings/" + key)
+
+    def call(self, monkeypatch, answer, arguments):
+        import asyncio
+
+        from mcp.server.fastmcp import FastMCP
+        from mcp.shared.memory import create_connected_server_and_client_session
+
+        from src.core.model import catalogue
+        from src.mcp_server.indexing import add_model_endpoint_tool
+
+        asked = []
+
+        def refused(model, key, base, **_):
+            asked.append((model, key, base))
+            return answer
+
+        monkeypatch.setattr(catalogue, "refused", refused)
+        server = FastMCP("test")
+        add_model_endpoint_tool(server)
+
+        async def run():
+            async with create_connected_server_and_client_session(
+                server._mcp_server
+            ) as session:
+                result = await session.call_tool("use_model_endpoint", arguments)
+                assert not result.isError, result
+                return result.structuredContent
+
+        return asyncio.run(run()), asked
+
+    def setting(self, key):
+        body = self.client.get("/api/local/settings").json()["data"]
+        return next(item for item in body if item["key"] == key)
+
+    def test_a_proxy_that_answers_becomes_the_model(self, monkeypatch):
+        said, asked = self.call(
+            monkeypatch,
+            None,
+            {
+                "model": "openai/claude-sonnet-4",
+                "base_url": "http://127.0.0.1:8317/v1/",
+            },
+        )
+
+        assert asked == [
+            ("openai/claude-sonnet-4", "local", "http://host.docker.internal:8317/v1")
+        ]
+        assert said["saved"] is True
+        assert self.setting("model.name")["value"] == "openai/claude-sonnet-4"
+        assert (
+            self.setting("model.base_url")["value"]
+            == "http://host.docker.internal:8317/v1"
+        )
+
+    def test_a_proxy_that_refuses_changes_nothing(self, monkeypatch):
+        said, _ = self.call(
+            monkeypatch,
+            "Connection refused",
+            {"model": "openai/gpt-5", "base_url": "http://127.0.0.1:8317/v1"},
+        )
+
+        assert said == {
+            "saved": False,
+            "reason": "Connection refused",
+            "base_url": "http://host.docker.internal:8317/v1",
+        }
+        assert not self.setting("model.name")["value"]
+
+    def test_the_proxy_is_asked_with_the_key_the_person_saved(self, monkeypatch):
+        saved = self.client.put(
+            "/api/local/settings/model.api_key", json={"value": "your-proxy-key-here"}
+        )
+        assert saved.status_code == 200
+
+        said, asked = self.call(
+            monkeypatch,
+            None,
+            {"model": "openai/claude-opus-5-5", "base_url": "http://127.0.0.1:8317/v1"},
+        )
+
+        assert said["saved"] is True
+        assert asked[0][1] == "your-proxy-key-here"
+        assert self.setting("model.api_key")["is_set"] is True

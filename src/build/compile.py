@@ -121,6 +121,7 @@ def compile_package(
                 if original.suffix in {
                     ".md",
                     ".json",
+                    ".gz",
                     ".yaml",
                     ".yml",
                     ".sql",
@@ -236,6 +237,7 @@ def audit(root: Path):
         ".sql",
         ".mako",
         ".json",
+        ".gz",
         ".yaml",
         ".yml",
     }

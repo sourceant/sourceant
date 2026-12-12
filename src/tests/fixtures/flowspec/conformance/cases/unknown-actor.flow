@@ -1,0 +1,7 @@
+actor U person "User"
+actor A service "App"  # expect: warning unused-actor
+flow F "Flow"
+  go: U -> Ghost : do it  # expect: error unknown-actor
+  end Done "Done"
+scenario S "Runs"
+  expect Done
