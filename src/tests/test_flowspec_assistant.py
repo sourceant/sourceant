@@ -502,20 +502,34 @@ def test_the_spec_assistant_is_the_shared_assistant_in_the_requirements_area(api
     ]
 
 
-def test_every_shipped_context_reads_strictly():
+def _shipped_contexts() -> dict[str, bytes]:
+    from importlib import import_module
     from pathlib import Path
 
-    from agents import parse
-
     from src.core.conversations import CONTEXTS
-    from src.core.flowspec.assistant import NAMES
 
     files = sorted(Path(CONTEXTS).glob("*.md"))
-    assert files
-    for path in files:
-        context = parse(path.read_text())
-        assert path.name == f"{context.app}.{context.type}.md"
-    spec = parse((Path(CONTEXTS) / "requirements.spec.md").read_text())
+    if files:
+        return {path.name: path.read_bytes() for path in files}
+    prefix = "core/conversations/contexts/"
+    return {
+        name.removeprefix(prefix): value
+        for name, value in import_module("src._compiled_resources").resources().items()
+        if name.startswith(prefix)
+    }
+
+
+def test_every_shipped_context_reads_strictly():
+    from agents import parse
+
+    from src.core.flowspec.assistant import NAMES
+
+    shipped = _shipped_contexts()
+    assert shipped
+    for name, text in shipped.items():
+        context = parse(text.decode("utf-8"))
+        assert name == f"{context.app}.{context.type}.md"
+    spec = parse(shipped["requirements.spec.md"].decode("utf-8"))
     assert set(spec.tools) <= NAMES
 
 
@@ -524,11 +538,10 @@ def test_a_compiled_build_reads_its_context_from_the_bundled_resources(
 ):
     import sys
     import types
-    from pathlib import Path
 
     from src.core import conversations
 
-    shipped = (Path(conversations.CONTEXTS) / "requirements.spec.md").read_bytes()
+    shipped = _shipped_contexts()["requirements.spec.md"]
     bundle = types.ModuleType("src._compiled_resources")
     bundle.resources = lambda: {
         "core/conversations/contexts/requirements.spec.md": shipped
