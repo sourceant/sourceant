@@ -5,11 +5,12 @@ import pytest
 
 from src.core.flowspec import icon_catalogue
 from src.core.flowspec.compiler import compile_spec
+from src.core.flowspec.drafting import language_reference
 from src.core.flowspec.look import DEFAULT_ICONS, DEFAULT_PLACES
 
 FIXTURES = Path(__file__).parent / "fixtures" / "flowspec"
 REFERENCE = (FIXTURES / "look-reference.flow").read_text()
-LANGUAGE = (Path(__file__).parents[1] / "core" / "flowspec" / "language.md").read_text()
+LANGUAGE = language_reference()
 COMPILING = [
     path
     for path in sorted(FIXTURES.rglob("*.flow"))

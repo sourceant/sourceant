@@ -89,11 +89,11 @@ def beats(compiled: dict, run: dict) -> list[dict[str, Any]]:
     ]
     last_receiver = None
     for index, event in enumerate(run.get("trace", [])):
-        kind = event.get("type")
-        if kind not in SPOKEN:
+        event_type = event.get("type")
+        if event_type not in SPOKEN:
             continue
-        beat: dict[str, Any] = {"key": f"e{index}", "type": kind}
-        if kind in ("step", "blocked"):
+        beat: dict[str, Any] = {"key": f"e{index}", "type": event_type}
+        if event_type in ("step", "blocked"):
             step = _step(compiled, flow_id, event.get("step"))
             beat["from"] = _actor(compiled, step.get("from"))
             beat["to"] = _actor(compiled, step.get("to"))
@@ -106,7 +106,7 @@ def beats(compiled: dict, run: dict) -> list[dict[str, Any]]:
             )
             if said:
                 beat["note"] = said
-            if kind == "blocked":
+            if event_type == "blocked":
                 beat["failed"] = [
                     _rule(compiled, one["id"])
                     for one in [
@@ -116,24 +116,24 @@ def beats(compiled: dict, run: dict) -> list[dict[str, Any]]:
                     if one.get("value") is False
                 ]
             last_receiver = step.get("to")
-        elif kind == "decision":
+        elif event_type == "decision":
             beat["checked_by"] = _actor(compiled, last_receiver)["name"]
             beat["question"] = event.get("label") or event.get("expression")
             beat["answer"] = "yes" if event.get("value") else "no"
-        elif kind == "answer":
+        elif event_type == "answer":
             step = _step(compiled, flow_id, event.get("step"))
             beat["answered_by"] = _actor(compiled, step.get("to"))["name"]
             beat["answer"] = event.get("answer")
-        elif kind == "goto":
+        elif event_type == "goto":
             step = _step(compiled, flow_id, event.get("step"))
             beat["back_to"] = step.get("action") or event.get("step")
             beat["by"] = _actor(compiled, step.get("from"))["name"]
-        elif kind == "end":
+        elif event_type == "end":
             beat["outcome"] = event.get("outcome")
             beat["meaning"] = _ending(
                 flow.get("body") or [], event.get("outcome") or ""
             )
-        elif kind == "stop":
+        elif event_type == "stop":
             beat["reason"] = event.get("reason") or ""
         found.append(beat)
     return found

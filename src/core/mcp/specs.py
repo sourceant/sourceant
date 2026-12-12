@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import os
+from contextvars import ContextVar
 from typing import Any
+from urllib.parse import quote
 
 from src.core.mcp.capabilities import READ, WRITE_REQUIREMENTS, scoped
 from src.core.scope import Scope
@@ -17,16 +19,30 @@ def _pages() -> str:
     return f"{dashboard.rstrip('/')}/dashboard/specs"
 
 
-def spec_link(spec_id: str) -> str:
-    return f"{_pages()}/{spec_id}"
+# The dashboard opens whichever workspace the browser last chose, so a hosted
+# link names the workspace the tool call was answered for.
+_linked_workspace: ContextVar[str] = ContextVar("linked_workspace", default="")
+
+
+def _in_workspace(link: str, query: str = "") -> str:
+    workspace = _linked_workspace.get()
+    parts = [query] if query else []
+    if workspace and not os.getenv("SOURCEANT_UI_URL"):
+        parts.append(f"workspace={quote(workspace)}")
+    return f"{link}?{'&'.join(parts)}" if parts else link
+
+
+def spec_link(spec_id: str, query: str = "", view: str = "") -> str:
+    link = _in_workspace(f"{_pages()}/{spec_id}", query)
+    return f"{link}#{view}" if view else link
 
 
 def document_link(spec_id: str) -> str:
-    return f"{spec_link(spec_id)}#document"
+    return spec_link(spec_id, view="document")
 
 
 def requirements_link() -> str:
-    return _pages()
+    return _in_workspace(_pages())
 
 
 def no_model() -> str:
@@ -189,6 +205,7 @@ def add_spec_tools(
     def workspace(scope: dict[str, str]) -> Scope:
         """A spec belongs to the workspace, whichever repository asked."""
         resolved = resolve_scope(Scope.from_mapping(scope))
+        _linked_workspace.set(resolved.get("workspace") or "")
         if resolved.get("workspace"):
             return Scope.from_mapping({"workspace": resolved.get("workspace")})
         return resolved
@@ -493,11 +510,10 @@ def add_spec_tools(
     def show_flow(
         scope: dict[str, str], id: str, scenario: str = "", revision: str = ""
     ) -> dict[str, Any]:
-        from urllib.parse import quote
 
         ir = specs.get(workspace(scope), id, revision or None)["compiled"]
         if not scenario:
-            return {**_checked(ir), "link": f"{spec_link(id)}#flow"}
+            return {**_checked(ir), "link": spec_link(id, view="flow")}
         run = next((one for one in ir["runs"] if one["scenario"] == scenario), None)
         if run is None:
             known = ", ".join(one["scenario"] for one in ir["runs"]) or "none"
@@ -511,7 +527,7 @@ def add_spec_tools(
             "outcome": run["outcome"],
             "expectations": run["expectations"],
             **_walk(ir, run),
-            "link": f"{spec_link(id)}?scenario={quote(scenario)}#flow",
+            "link": spec_link(id, f"scenario={quote(scenario)}", "flow"),
         }
 
     @server.tool(

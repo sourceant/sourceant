@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import time
 from dataclasses import dataclass
 from typing import Any, BinaryIO
 
@@ -30,6 +31,8 @@ from .voices import Voice, VoiceError
 
 NAMESPACE = "narration"
 MANIFEST = "application/json"
+# A run that has not finished in this long died with its worker.
+ABANDONED_AFTER = 30 * 60
 
 
 def artifacts() -> ArtifactStore:
@@ -79,9 +82,20 @@ def status(store: ArtifactStore, scope: Scope, narration: Narration) -> dict[str
             "error": failed.get("error", ""),
             "voice": narration.voice,
         }
-    if store.get(narration.key(scope, ".started")) is not None:
+    started = _read(store, narration.key(scope, ".started"))
+    if started is not None:
+        if _abandoned(started):
+            return {
+                "state": "failed",
+                "error": "Narration stopped before it finished",
+                "voice": narration.voice,
+            }
         return {"state": "running", "voice": narration.voice}
     return {"state": "none", "voice": narration.voice}
+
+
+def _abandoned(started: dict) -> bool:
+    return time.time() - started.get("at", 0) > ABANDONED_AFTER
 
 
 def start(store: ArtifactStore, scope: Scope, narration: Narration) -> bool:
@@ -89,8 +103,16 @@ def start(store: ArtifactStore, scope: Scope, narration: Narration) -> bool:
     if status(store, scope, narration)["state"] in ("running", "ready"):
         return False
     store.delete(narration.key(scope, ".failed"))
+    started = _read(store, narration.key(scope, ".started"))
+    if started is not None and _abandoned(started):
+        store.delete(narration.key(scope, ".started"))
     try:
-        _put(store, narration.key(scope, ".started"), b"{}", MANIFEST)
+        _put(
+            store,
+            narration.key(scope, ".started"),
+            json.dumps({"at": time.time()}).encode(),
+            MANIFEST,
+        )
     except FileExistsError:
         return False
     return True

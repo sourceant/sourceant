@@ -16,6 +16,7 @@ from src.core.flowspec.document import render
 from src.core.flowspec.service import (
     SpecConflict,
     SpecNotReady,
+    SpecStale,
     approve as approve_spec,
     resolve_finding,
     with_results,
@@ -222,7 +223,7 @@ def document(
 ):
     scope = write_scope(user, repo)
     spec = found(lambda: specs.get(scope, spec_id))
-    chosen = revision or spec["approved_revision"] or spec["current_revision"]
+    chosen = revision or spec["current_revision"]
     current = found(lambda: specs.get(scope, spec_id, chosen))
     if not current["compiled"]["ok"] and not current["compiled"]["requirements"]:
         raise HTTPException(
@@ -262,7 +263,7 @@ def approve(
                     actor(user),
                 )
             )
-    except SpecConflict as error:
+    except (SpecConflict, SpecStale) as error:
         raise HTTPException(409, str(error)) from error
     except SpecNotReady as error:
         raise HTTPException(422, str(error)) from error
@@ -303,10 +304,10 @@ def _narrate(scope, user: dict, spec_id: str, revision: str, specs, background):
     narration, chosen = _narration(scope, user, spec_id, revision, specs)
     if narration is None:
         raise HTTPException(409, "Narration is off; choose a voice in Settings")
+    compiled = found(lambda: specs.get(scope, spec_id, chosen))["compiled"]
     store = narrating.artifacts()
     if not narrating.start(store, scope, narration):
         return narrating.status(store, scope, narration)
-    compiled = found(lambda: specs.get(scope, spec_id, chosen))["compiled"]
     try:
         model = model_for(scope)
         voice = _voice(scope, user)

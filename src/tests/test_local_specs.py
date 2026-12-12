@@ -162,3 +162,23 @@ def test_only_this_machine_reads_specs_without_signing_in(browser, monkeypatch):
     assert browser.get("/api/specs").status_code == 401
     monkeypatch.setattr(settings, "LOCAL_MODE", True)
     assert browser.get("/api/specs").json()["data"] == []
+
+
+@pytest.mark.asyncio
+async def test_a_spec_saved_for_another_workspace_still_opens_in_the_local_browser(
+    engine, browser, monkeypatch
+):
+    monkeypatch.setenv("SOURCEANT_UI_URL", UI)
+    monkeypatch.setattr(settings, "LOCAL_MODE", True)
+    from src.tests.test_flowspec_api import SHOPLITE
+
+    saved = await mcp(
+        engine,
+        monkeypatch,
+        "put_spec",
+        {"scope": {"workspace": "acme"}, "id": "invites", "source": SHOPLITE},
+    )
+
+    assert saved["link"] == f"{UI}/requirements/invites"
+    opened = browser.get("/api/specs/invites")
+    assert opened.status_code == 200, opened.text

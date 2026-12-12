@@ -58,7 +58,7 @@ LOOPBACK = ("127.0.0.1", "localhost", "[::1]")
 def on_this_machine(scope: Scope) -> Scope:
     """Requirements and specs on a machine live in its one workspace, which is
     also where the browser reads them."""
-    values = {"workspace": scope.get("workspace") or LOCAL}
+    values = {"workspace": LOCAL}
     if scope.get("repository"):
         values["repository"] = scope.get("repository")
     return Scope.from_mapping(values)

@@ -5,7 +5,7 @@ from src.core.scope import Scope
 
 from .drafting import open_blockers
 from .projection import owning_spec, plan, project, spec_ref
-from .store import SQLSpecRepository
+from .store import SpecStale, SQLSpecRepository
 
 
 class SpecConflict(ValueError):
@@ -59,6 +59,8 @@ def approve(
 ) -> dict:
     """Approve one revision and write the requirements it stands for."""
     spec = specs.get(scope, spec_id, revision)
+    if spec["current_revision"] != revision:
+        raise SpecStale(revision)
     ir = spec["compiled"]
     if not ir["ok"]:
         errors = sum(d["severity"] == "error" for d in ir["diagnostics"])

@@ -269,3 +269,33 @@ def test_restyling_an_approved_spec_keeps_it_approved_and_changing_it_does_not(a
     )
     assert changed["state"] == "draft"
     assert changed["approved_revision"] == styled["revision"]
+
+
+def test_approving_a_revision_that_was_replaced_is_refused(api):
+    first = save(api)
+    edited = SHOPLITE.replace(
+        "  number:  Orders -> WebApp     : return the order number\n", ""
+    )
+    second = save(api, edited)
+    api.post("/specs/shoplite-checkout/approve", json={"revision": second["revision"]})
+
+    stale = api.post(
+        "/specs/shoplite-checkout/approve", json={"revision": first["revision"]}
+    )
+
+    assert stale.status_code == 409
+    assert "no longer the current one" in stale.json()["detail"]
+    spec = api.get("/specs/shoplite-checkout").json()["data"]
+    assert spec["approved_revision"] == second["revision"]
+    assert "FR-PlaceOrder.number" not in all_requirements(api)
+
+
+def test_the_document_is_the_revision_the_page_shows(api):
+    first = save(api)
+    api.post("/specs/shoplite-checkout/approve", json={"revision": first["revision"]})
+    draft = save(api, SHOPLITE + '\nquestion OQ9 "Is a gift card a card?"\n')
+
+    document = api.get("/specs/shoplite-checkout/document").json()["data"]
+
+    assert document["revision"] == draft["revision"]
+    assert "OQ9" in document["markdown"]

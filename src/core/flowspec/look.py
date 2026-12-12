@@ -143,12 +143,12 @@ class LookBuilder:
         self.diagnostics.append(Diagnostic("warning", f"look-{code}", message, line))
         raise _Skip
 
-    def once(self, kind: str, key: str, line: int):
-        if (kind, key) in self.seen:
+    def once(self, what: str, key: str, line: int):
+        if (what, key) in self.seen:
             self.warn(
-                "duplicate", f"The look already says how to show {kind} '{key}'", line
+                "duplicate", f"The look already says how to show {what} '{key}'", line
             )
-        self.seen.add((kind, key))
+        self.seen.add((what, key))
 
     def icon(self, name: str | None, line: int) -> str | None:
         if name is None:
@@ -507,12 +507,12 @@ class LookBuilder:
             rest_tokens[at].word if at < len(rest_tokens) else None
         )  # noqa: E731
         while index < len(rest_tokens):
-            kind = rest_tokens[index].word
-            if kind not in PARTS:
+            part_type = rest_tokens[index].word
+            if part_type not in PARTS:
                 self.warn("syntax", f"Screen parts are {', '.join(PARTS)}", line)
-            part: dict = {"type": kind}
+            part: dict = {"type": part_type}
             index += 1
-            if kind == "item" and word(index) == "icon":
+            if part_type == "item" and word(index) == "icon":
                 part["icon"] = self.icon(
                     (
                         rest_tokens[index + 1].value
@@ -522,7 +522,7 @@ class LookBuilder:
                     line,
                 )
                 index += 2
-            fewest, most = PARTS[kind]
+            fewest, most = PARTS[part_type]
             texts = []
             while (
                 index < len(rest_tokens)
@@ -534,25 +534,25 @@ class LookBuilder:
             if len(texts) < fewest:
                 self.warn(
                     "syntax",
-                    f"'{kind}' takes at least {fewest} quoted text{'s' if fewest > 1 else ''}",
+                    f"'{part_type}' takes at least {fewest} quoted text{'s' if fewest > 1 else ''}",
                     line,
                 )
             part["texts"] = texts
             self.texts(*texts, line=line)
             if word(index) == "from":
-                if kind not in READS_FIELD | {"field"}:
-                    self.warn("syntax", f"'{kind}' does not read a field", line)
+                if part_type not in READS_FIELD | {"field"}:
+                    self.warn("syntax", f"'{part_type}' does not read a field", line)
                 if index + 1 >= len(rest_tokens):
                     self.warn("syntax", "'from' takes Entity.field", line)
                 part["from"] = self.path(rest_tokens[index + 1].value, line)
                 index += 2
-            if kind in READS_FIELD and "from" not in part:
+            if part_type in READS_FIELD and "from" not in part:
                 self.warn(
                     "syntax",
-                    f"'{kind}' reads a field: {kind} \"Label\" from Entity.field",
+                    f"'{part_type}' reads a field: {part_type} \"Label\" from Entity.field",
                     line,
                 )
-            if kind == "progress":
+            if part_type == "progress":
                 if (
                     word(index) != "of"
                     or index + 1 >= len(rest_tokens)

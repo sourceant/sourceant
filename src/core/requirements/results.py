@@ -1,7 +1,7 @@
 """Results a review or a test run records against a requirement.
 
 Each requirement gets one standing criterion per way of checking it, so a new
-result supersedes the last one of its kind instead of piling up beside it.
+result supersedes the last one of its type instead of piling up beside it.
 """
 
 from __future__ import annotations
@@ -130,7 +130,7 @@ def record_run(
 
 
 def standing(acceptance, scope: Scope, requirement_id: str) -> dict[str, dict]:
-    """The latest decision of each kind, with the evidence it rests on."""
+    """The latest decision of each type, with the evidence it rests on."""
     try:
         report = acceptance.report(scope, requirement_id)
     except (ValueError, LookupError):

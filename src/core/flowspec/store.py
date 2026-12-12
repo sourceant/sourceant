@@ -68,6 +68,13 @@ def check_id(spec_id: str) -> None:
         raise ValueError("A spec id is 1 to 100 lowercase letters, digits and hyphens")
 
 
+class SpecStale(ValueError):
+    def __init__(self, revision: str):
+        super().__init__(
+            f"Revision {revision[:12]} is no longer the current one; reload the spec and approve again"
+        )
+
+
 class SpecNotFound(LookupError):
     def __str__(self) -> str:
         return f"No spec called {self.args[0]}" if self.args else "No such spec"
@@ -285,13 +292,14 @@ class SQLSpecRepository:
         now = _now()
         with self._lock, self._engine.begin() as connection:
             row = self._row(connection, key, spec_id)
+            if row["revision"] != revision:
+                raise SpecStale(revision)
             values = {
                 "approved_revision": revision,
                 "approved_by": actor,
                 "approved_at": now,
+                "state": APPROVED,
             }
-            if row["revision"] == revision:
-                values["state"] = APPROVED
             connection.execute(
                 update(spec_table)
                 .where(spec_table.c.scope_id == key, spec_table.c.id == spec_id)

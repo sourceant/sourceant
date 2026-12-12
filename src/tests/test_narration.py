@@ -284,3 +284,43 @@ def test_a_refusal_names_the_provider_and_what_it_said():
         VoiceError, match=r"Cartesia refused the line \(401\): invalid api key"
     ):
         CartesiaVoice("bad", "v", client=client).speak("Hi.")
+
+
+def test_narration_whose_worker_died_can_be_tried_again(local, monkeypatch):
+    from src.api.routes import specs
+    from src.core.narration import service
+
+    spec = saved(local)
+    speaker = Speaker()
+    voiced(monkeypatch, CapturedModel(captured(spec["compiled"])), speaker)
+    add_task = specs.BackgroundTasks.add_task
+    monkeypatch.setattr(specs.BackgroundTasks, "add_task", lambda *_, **__: None)
+
+    started = local.post("/api/specs/library/narration").json()["data"]
+    assert started["state"] == "running"
+
+    later = service.time.time() + service.ABANDONED_AFTER + 1
+    monkeypatch.setattr(service.time, "time", lambda: later)
+    stopped = local.get("/api/specs/library/narration").json()["data"]
+    assert stopped["state"] == "failed"
+    assert stopped["error"] == "Narration stopped before it finished"
+
+    monkeypatch.setattr(specs.BackgroundTasks, "add_task", add_task)
+    local.post("/api/specs/library/narration")
+    assert local.get("/api/specs/library/narration").json()["data"]["state"] == "ready"
+
+
+def test_narrating_a_revision_that_does_not_exist_leaves_nothing_running(
+    local, monkeypatch
+):
+    spec = saved(local)
+    voiced(monkeypatch, CapturedModel(captured(spec["compiled"])), Speaker())
+
+    missing = local.post("/api/specs/library/narration", params={"revision": "nope"})
+    assert missing.status_code == 404
+    assert (
+        local.get("/api/specs/library/narration", params={"revision": "nope"}).json()[
+            "data"
+        ]["state"]
+        == "none"
+    )

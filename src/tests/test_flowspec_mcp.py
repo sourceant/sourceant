@@ -118,7 +118,7 @@ async def test_draft_repairs_reviews_and_keeps_questions_as_questions(
         ("comprehension", "question"),
         ("readiness", "missing_branch"),
     ]
-    assert data["document"].endswith("/dashboard/specs/invites#document")
+    assert data["document"].endswith("/dashboard/specs/invites?workspace=one#document")
     assert data["document"].startswith("https://"), "a link a person can open"
     assert [purpose for purpose, _ in model.prompts] == [
         "spec-draft",
@@ -307,7 +307,7 @@ async def test_an_agent_designs_a_spec_with_the_person_in_turns(engine, monkeypa
     assert "Desk->>Holds: set the copy aside for the first person in line" in (
         shown["mermaid"]
     )
-    assert shown["link"].endswith("/holds?scenario=ReturnWithHold#flow")
+    assert shown["link"].endswith("/holds?scenario=ReturnWithHold&workspace=one#flow")
     listed = await ask("show_flow", {"scope": scope, "id": "holds"})
     assert len(listed.structuredContent["scenarios"]) == 12
 
@@ -448,7 +448,7 @@ async def test_an_agent_writes_the_spec_and_sourceant_records_it(engine, monkeyp
     data = saved.structuredContent
     assert data["ok"] is True and data["state"] == "draft"
     assert data["counts"]["scenarios"] > 0
-    assert data["link"].endswith("/dashboard/specs/checkout")
+    assert data["link"].endswith("/dashboard/specs/checkout?workspace=one")
     assert data["next"] == "Open the link to read and approve it."
 
 
