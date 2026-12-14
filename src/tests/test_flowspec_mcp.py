@@ -118,6 +118,10 @@ async def test_draft_repairs_reviews_and_keeps_questions_as_questions(
         ("comprehension", "question"),
         ("readiness", "missing_branch"),
     ]
+    assert data["next"] == (
+        "1 blocking review finding is open. "
+        "Approval is refused until each is fixed or the person contests it."
+    )
     assert data["document"].endswith("/dashboard/specs/invites?workspace=one#document")
     assert data["document"].startswith("https://"), "a link a person can open"
     assert [purpose for purpose, _ in model.prompts] == [
@@ -468,7 +472,9 @@ async def test_an_agent_writes_the_spec_and_sourceant_records_it(engine, monkeyp
     assert not broken.isError, broken.content
     assert broken.structuredContent["ok"] is False
     assert broken.structuredContent["diagnostics"]
-    assert broken.structuredContent["next"] == "Fix the diagnostics and save it again."
+    assert broken.structuredContent["next"] == (
+        "Fix the diagnostics and save it again. A spec with errors cannot be approved."
+    )
 
     saved = await call(
         engine,

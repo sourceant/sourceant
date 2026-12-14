@@ -100,8 +100,10 @@ def _brief(spec: dict, revision: str = "") -> dict[str, Any]:
 
 
 def _next(spec: dict, ir: dict) -> str:
+    from src.core.flowspec.drafting import open_blockers
+
     if not ir["ok"]:
-        return "Fix the diagnostics and save it again."
+        return "Fix the diagnostics and save it again. A spec with errors cannot be approved."
     looks = sum(d["code"].startswith("look-") for d in ir["diagnostics"])
     styled = (
         f" The look has {looks} warning{'s' if looks > 1 else ''}; fix them so it plays as written."
@@ -109,6 +111,14 @@ def _next(spec: dict, ir: dict) -> str:
         else ""
     )
     if spec["approved_revision"] != spec["revision"]:
+        blockers = len(open_blockers(spec["review"]))
+        if blockers:
+            many = blockers > 1
+            return (
+                f"{blockers} blocking review finding{'s are' if many else ' is'} open. "
+                "Approval is refused until each is fixed or the person contests it."
+                + styled
+            )
         return "Open the link to read and approve it." + styled
     return "Approved. Reviews and CI now check code against it." + styled
 
@@ -223,13 +233,22 @@ def add_spec_tools(
         token = get_access_token()
         return str(token.subject or token.client_id) if token else "local"
 
+    from src.core.flowspec.drafting import MAX_REPAIRS
+
+    approvable = (
+        "The person can approve it only when it compiles and every blocking review finding "
+        "is fixed or contested; nothing becomes a requirement until then."
+    )
+
     @server.tool(
         name="draft_spec",
         description=(
             "Turn a plain description of what a system should do into a Flowspec spec: actors, "
-            "flows of steps, rules, scenarios and open questions. The spec is compiled, its "
-            "scenarios run, and fresh reviewers look for gaps. It is saved as a draft for a person "
-            "to approve in SourceAnt; nothing becomes a requirement until then. Pass what you know "
+            "flows of steps, rules, scenarios and open questions. The spec is compiled and, when "
+            f"it has errors, the model gets up to {MAX_REPAIRS} repair attempts; diagnostics "
+            "still left come back in the answer. Its scenarios run and fresh reviewers look for "
+            f"gaps. It is saved as a draft for a person to approve in SourceAnt. {approvable} "
+            "Pass what you know "
             "about the codebase in context. Writing the spec yourself with put_spec keeps what you "
             "know of the code and the conversation; use this when you cannot."
         ),
@@ -261,8 +280,7 @@ def add_spec_tools(
             "Save Flowspec source you wrote for a spec; read get_spec_language first. It is "
             "compiled and its scenarios run, and the answer carries any diagnostics, the open "
             "questions and the link where the person reads, plays and approves it. Save again "
-            "to fix diagnostics; every save is kept as a revision. Nothing becomes a requirement "
-            "until the person approves it."
+            "to fix diagnostics; every save is kept as a revision. " + approvable
         ),
         structured_output=True,
     )
@@ -482,7 +500,7 @@ def add_spec_tools(
         description=(
             "Change part of a spec's current source: each edit replaces old, which must appear "
             "exactly once, with new. All edits apply or none do. The result is saved as a draft "
-            "for the person to approve."
+            "for the person to approve. " + approvable
         ),
         structured_output=True,
     )
