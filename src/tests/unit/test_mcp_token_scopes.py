@@ -137,6 +137,10 @@ async def test_a_read_token_reads_and_cannot_write(served):
     assert read.structuredContent["total"] == 1
     assert written.isError is True
     assert "write:knowledge" in written.content[0].text
+    assert (
+        "Create a token with the Knowledge permission in Settings → MCP → Access tokens"
+        in written.content[0].text
+    )
 
 
 @pytest.mark.asyncio
@@ -152,7 +156,7 @@ async def test_a_write_scope_covers_only_its_own_area(served):
 
     assert written.isError is False
     assert elsewhere.isError is True
-    assert "read" in elsewhere.content[0].text
+    assert "the Read permission" in elsewhere.content[0].text
 
 
 @pytest.mark.asyncio

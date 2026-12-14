@@ -56,7 +56,7 @@ def no_model() -> str:
     local = os.getenv("SOURCEANT_UI_URL", "").rstrip("/")
     if local:
         return f"No model is chosen on this machine. Choose one in {local}/settings"
-    return "No model is configured for this workspace"
+    return "No model is configured for this workspace. Choose one in Settings → Model"
 
 
 def _brief(spec: dict, revision: str = "") -> dict[str, Any]:

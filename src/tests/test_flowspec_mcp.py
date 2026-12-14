@@ -147,6 +147,25 @@ async def test_draft_repairs_reviews_and_keeps_questions_as_questions(
 
 
 @pytest.mark.asyncio
+async def test_a_hosted_draft_without_a_model_says_where_to_choose_one(
+    engine, monkeypatch
+):
+    monkeypatch.delenv("SOURCEANT_UI_URL", raising=False)
+    result = await call(
+        engine,
+        None,
+        monkeypatch,
+        "draft_spec",
+        {"scope": {"workspace": "one"}, "id": "invites", "summary": "Invites."},
+    )
+    assert result.isError
+    assert (
+        "No model is configured for this workspace. Choose one in Settings → Model"
+        in result.content[0].text
+    )
+
+
+@pytest.mark.asyncio
 async def test_a_draft_with_nothing_to_find_adds_no_questions(engine, monkeypatch):
     model = ScriptedModel([[], [], []])
     result = await call(
