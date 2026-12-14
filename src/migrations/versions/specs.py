@@ -35,7 +35,7 @@ def upgrade():
         sa.Column("revision", sa.String(64), nullable=False),
         sa.Column("source", sa.Text(), nullable=False),
         sa.Column("compiled", sa.Text(), nullable=False),
-        sa.Column("review", sa.Text(), nullable=False, server_default="{}"),
+        sa.Column("review", sa.Text(), nullable=False),
         sa.Column("recorded_by", sa.String(255), nullable=False),
         sa.Column("recorded_at", sa.String(40), nullable=False),
         sa.PrimaryKeyConstraint("scope_id", "spec_id", "revision"),
