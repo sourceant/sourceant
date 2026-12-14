@@ -340,3 +340,22 @@ def test_the_document_is_the_revision_the_page_shows(api):
 
     assert document["revision"] == draft["revision"]
     assert "OQ9" in document["markdown"]
+
+
+def test_a_link_to_an_earlier_revision_reads_that_revision(api):
+    first = save(api)
+    api.post("/specs/shoplite-checkout/approve", json={"revision": first["revision"]})
+    save(api, SHOPLITE + '\nquestion OQ9 "Is a gift card a card?"\n')
+
+    spec = api.get(
+        "/specs/shoplite-checkout", params={"revision": first["revision"]}
+    ).json()["data"]
+    document = api.get(
+        "/specs/shoplite-checkout/document", params={"revision": first["revision"]}
+    ).json()["data"]
+
+    assert spec["revision"] == first["revision"]
+    assert "OQ9" not in spec["source"]
+    assert document["revision"] == first["revision"]
+    assert document["approved"] is True
+    assert "OQ9" not in document["markdown"]

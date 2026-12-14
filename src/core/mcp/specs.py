@@ -37,8 +37,15 @@ def spec_link(spec_id: str, query: str = "", view: str = "") -> str:
     return f"{link}#{view}" if view else link
 
 
-def document_link(spec_id: str) -> str:
-    return spec_link(spec_id, view="document")
+def pinned(revision: str = "", query: str = "") -> str:
+    parts = [query] if query else []
+    if revision:
+        parts.append(f"revision={quote(revision)}")
+    return "&".join(parts)
+
+
+def document_link(spec_id: str, revision: str = "") -> str:
+    return spec_link(spec_id, pinned(revision), view="document")
 
 
 def requirements_link() -> str:
@@ -52,7 +59,7 @@ def no_model() -> str:
     return "No model is configured for this workspace"
 
 
-def _brief(spec: dict) -> dict[str, Any]:
+def _brief(spec: dict, revision: str = "") -> dict[str, Any]:
     ir = spec["compiled"]
     return {
         "id": spec["id"],
@@ -86,8 +93,8 @@ def _brief(spec: dict) -> dict[str, Any]:
             {"scenarios": twin["scenarios"], "same": twin["same"]}
             for twin in (ir.get("look") or {}).get("twins", [])
         ],
-        "link": spec_link(spec["id"]),
-        "document": document_link(spec["id"]),
+        "link": spec_link(spec["id"], pinned(revision)),
+        "document": document_link(spec["id"], revision),
         "next": _next(spec, ir),
     }
 
@@ -317,7 +324,7 @@ def add_spec_tools(
 
             spec = with_results(spec, requirements, acceptance, resolved)
         return {
-            **_brief(spec),
+            **_brief(spec, revision),
             "source": spec["source"],
             "requirements": [
                 {
@@ -353,7 +360,7 @@ def add_spec_tools(
             "revision": chosen,
             "approved": chosen == spec["approved_revision"],
             "markdown": render(current["compiled"]),
-            "link": document_link(id),
+            "link": document_link(id, chosen),
         }
 
     def tools_for(resolved, model=None):
@@ -502,7 +509,7 @@ def add_spec_tools(
             "Show the person what one scenario does, step by step: who asks whom for what, "
             "the requirement each step makes, the state it changes, and a Mermaid sequence "
             "diagram. Leave scenario empty to list the scenarios. The link opens the scenario "
-            "playing in SourceAnt."
+            "in SourceAnt, at the revision you passed when you pass one."
         ),
         structured_output=True,
     )
@@ -513,7 +520,7 @@ def add_spec_tools(
 
         ir = specs.get(workspace(scope), id, revision or None)["compiled"]
         if not scenario:
-            return {**_checked(ir), "link": spec_link(id, view="flow")}
+            return {**_checked(ir), "link": spec_link(id, pinned(revision), "flow")}
         run = next((one for one in ir["runs"] if one["scenario"] == scenario), None)
         if run is None:
             known = ", ".join(one["scenario"] for one in ir["runs"]) or "none"
@@ -527,7 +534,9 @@ def add_spec_tools(
             "outcome": run["outcome"],
             "expectations": run["expectations"],
             **_walk(ir, run),
-            "link": spec_link(id, f"scenario={quote(scenario)}", "flow"),
+            "link": spec_link(
+                id, pinned(revision, f"scenario={quote(scenario)}"), "flow"
+            ),
         }
 
     @server.tool(

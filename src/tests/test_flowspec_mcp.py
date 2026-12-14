@@ -356,6 +356,38 @@ async def test_an_agent_designs_a_spec_with_the_person_in_turns(engine, monkeypa
     )
     assert "member first in line" not in agreed.structuredContent["markdown"]
     assert "member first in line" in draft.structuredContent["markdown"]
+    approved_revision = fixed.structuredContent["revision"]
+    draft_revision = reworded.structuredContent["revision"]
+    assert agreed.structuredContent["link"].endswith(
+        f"/holds?revision={approved_revision}&workspace=one#document"
+    )
+    assert draft.structuredContent["link"].endswith(
+        f"/holds?revision={draft_revision}&workspace=one#document"
+    )
+
+    earlier = (
+        await ask(
+            "show_flow",
+            {
+                "scope": scope,
+                "id": "holds",
+                "scenario": "ReturnWithHold",
+                "revision": approved_revision,
+            },
+        )
+    ).structuredContent
+    assert earlier["link"].endswith(
+        f"/holds?scenario=ReturnWithHold&revision={approved_revision}"
+        "&workspace=one#flow"
+    )
+    read = (
+        await ask(
+            "get_spec",
+            {"scope": scope, "id": "holds", "revision": approved_revision},
+        )
+    ).structuredContent
+    assert read["revision"] == approved_revision
+    assert read["link"].endswith(f"/holds?revision={approved_revision}&workspace=one")
 
 
 @pytest.mark.asyncio
