@@ -400,6 +400,14 @@ def review_change(model, request: str, before: str, after: str) -> dict:
     }
 
 
+def review_state(compiled: dict, review: dict) -> str:
+    """unreviewed when no reader has judged the revision, which is always so for
+    one that does not compile; incomplete when some readers could not answer."""
+    if not compiled.get("ok") or "findings" not in review:
+        return "unreviewed"
+    return "incomplete" if review.get("unread") else "reviewed"
+
+
 def open_blockers(review: dict) -> list[dict]:
     return [
         finding

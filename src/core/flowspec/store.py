@@ -23,6 +23,7 @@ from src.core import scopes
 from src.core.scope import Scope
 
 from .compiler import compile_spec
+from .drafting import review_state
 
 DRAFT = "draft"
 APPROVED = "approved"
@@ -214,11 +215,14 @@ class SQLSpecRepository:
         )
         if row is None:
             raise SpecNotFound(f"{spec_id}@{revision}")
+        compiled = json.loads(row["compiled"])
+        review = json.loads(row["review"] or "{}")
         return {
             "revision": row["revision"],
             "source": row["source"],
-            "compiled": json.loads(row["compiled"]),
-            "review": json.loads(row["review"] or "{}"),
+            "compiled": compiled,
+            "review": review,
+            "review_state": review_state(compiled, review),
             "recorded_by": row["recorded_by"],
             "recorded_at": row["recorded_at"],
         }

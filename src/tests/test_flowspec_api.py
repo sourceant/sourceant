@@ -61,6 +61,8 @@ def save(client, source=SHOPLITE):
 def test_saving_a_spec_compiles_it_and_keeps_it_a_draft(api):
     saved = save(api)
     assert saved["state"] == "draft"
+    assert saved["review_state"] == "unreviewed"
+    assert saved["review"] == {}
     assert saved["title"] == "ShopLite Checkout"
     assert saved["compiled"]["ok"] is True
     assert saved["compiled"]["summary"] == {
@@ -217,6 +219,8 @@ def test_draft_saves_a_reviewed_draft_and_needs_a_model(api, monkeypatch):
     data = response.json()["data"]
     assert data["state"] == "draft" and data["source"].strip() == FIXED.strip()
     assert data["review"]["repairs"] == 1
+    assert data["review_state"] == "reviewed"
+    assert data["review"]["findings"] == []
     assert model_scope == ["one"]
     assert client.post("/specs/Bad_Id/draft", json={"summary": "x"}).status_code == 422
 

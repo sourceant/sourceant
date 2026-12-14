@@ -246,6 +246,45 @@ async def test_scenarios_and_review_are_tools_mcp_clients_share(engine, monkeypa
     assert all("Checkout by card" in prompt for _, prompt in model.prompts)
 
 
+@pytest.mark.asyncio
+async def test_a_review_that_finds_nothing_is_not_mistaken_for_no_review(
+    engine, monkeypatch
+):
+    from src.tests.test_flowspec_api import SHOPLITE
+
+    scope = {"workspace": "one"}
+    model = ScriptedModel([[], [], []])
+    await call(
+        engine,
+        model,
+        monkeypatch,
+        "put_spec",
+        {"scope": scope, "id": "checkout", "source": SHOPLITE},
+    )
+    before = (
+        await call(
+            engine, model, monkeypatch, "get_spec", {"scope": scope, "id": "checkout"}
+        )
+    ).structuredContent
+    reviewed = await call(
+        engine,
+        model,
+        monkeypatch,
+        "review_spec",
+        {"scope": scope, "id": "checkout", "request": "Checkout by card"},
+    )
+    assert not reviewed.isError, reviewed.content
+    after = (
+        await call(
+            engine, model, monkeypatch, "get_spec", {"scope": scope, "id": "checkout"}
+        )
+    ).structuredContent
+
+    assert (before["review_state"], before["findings"]) == ("unreviewed", None)
+    assert (after["review_state"], after["findings"]) == ("reviewed", [])
+    assert after["next"] == "Open the link to read and approve it."
+
+
 DRAFTED = (
     Path(__file__).parent / "fixtures" / "flowspec" / "library-holds.flow"
 ).read_text()
@@ -487,7 +526,19 @@ async def test_an_agent_writes_the_spec_and_sourceant_records_it(engine, monkeyp
     assert data["ok"] is True and data["state"] == "draft"
     assert data["counts"]["scenarios"] > 0
     assert data["link"].endswith("/dashboard/specs/checkout?workspace=one")
-    assert data["next"] == "Open the link to read and approve it."
+    assert data["review_state"] == "unreviewed"
+    assert data["next"] == (
+        "This revision is not reviewed. Run review_spec with the person's request, "
+        "then open the link to read and approve it."
+    )
+    read = await call(
+        engine,
+        NoModel(),
+        monkeypatch,
+        "get_spec",
+        {"scope": {"workspace": "one"}, "id": "checkout"},
+    )
+    assert read.structuredContent["findings"] is None
 
 
 @pytest.mark.asyncio

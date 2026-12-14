@@ -67,6 +67,7 @@ def _brief(spec: dict, revision: str = "") -> dict[str, Any]:
         "state": spec["state"],
         "revision": spec["revision"],
         "approved_revision": spec["approved_revision"],
+        "review_state": spec["review_state"],
         "ok": ir["ok"],
         "diagnostics": ir["diagnostics"],
         "summary": ir["summary"],
@@ -117,6 +118,17 @@ def _next(spec: dict, ir: dict) -> str:
             return (
                 f"{blockers} blocking review finding{'s are' if many else ' is'} open. "
                 "Approval is refused until each is fixed or the person contests it."
+                + styled
+            )
+        if spec["review_state"] == "unreviewed":
+            return (
+                "This revision is not reviewed. Run review_spec with the person's request, "
+                "then open the link to read and approve it." + styled
+            )
+        if spec["review_state"] == "incomplete":
+            return (
+                "The review is incomplete: some readers could not answer. Run review_spec "
+                "again or tell the person, then open the link to read and approve it."
                 + styled
             )
         return "Open the link to read and approve it." + styled
@@ -280,7 +292,8 @@ def add_spec_tools(
             "Save Flowspec source you wrote for a spec; read get_spec_language first. It is "
             "compiled and its scenarios run, and the answer carries any diagnostics, the open "
             "questions and the link where the person reads, plays and approves it. Save again "
-            "to fix diagnostics; every save is kept as a revision. " + approvable
+            "to fix diagnostics; every save is kept as a revision. Saving does not review it: "
+            "review_state stays unreviewed until you run review_spec. " + approvable
         ),
         structured_output=True,
     )
@@ -330,7 +343,11 @@ def add_spec_tools(
 
     @server.tool(
         name="get_spec",
-        description="Read a spec: its source, compile diagnostics, requirement statuses and open questions.",
+        description=(
+            "Read a spec: its source, compile diagnostics, requirement statuses, open questions "
+            "and review findings. findings is null when no reviewer has read this revision "
+            "(review_state unreviewed) and an empty list when reviewers found nothing."
+        ),
         structured_output=True,
     )
     @scoped(READ)
@@ -352,7 +369,11 @@ def add_spec_tools(
                 }
                 for item in spec["compiled"]["requirements"]
             ],
-            "findings": spec["review"].get("findings", []),
+            "findings": (
+                None
+                if spec["review_state"] == "unreviewed"
+                else spec["review"].get("findings", [])
+            ),
         }
 
     @server.tool(
