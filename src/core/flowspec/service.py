@@ -75,16 +75,17 @@ def approve(
             f"fix or contest {'them' if many else 'it'} before approving"
         )
     projected = project(ir, spec_id)
-    writes, conflicts = plan(
-        existing(requirements, scope, spec_id, [item.id for item in projected]),
-        projected,
-        spec_id,
-    )
-    if conflicts:
-        raise SpecConflict(conflicts)
-    for item in writes:
-        requirements.put(scope, item)
-    approved = specs.mark_approved(scope, spec_id, revision, actor)
+    with specs.approving(scope, spec_id, revision, actor):
+        writes, conflicts = plan(
+            existing(requirements, scope, spec_id, [item.id for item in projected]),
+            projected,
+            spec_id,
+        )
+        if conflicts:
+            raise SpecConflict(conflicts)
+        for item in writes:
+            requirements.put(scope, item)
+    approved = specs.get(scope, spec_id)
     return {
         **{
             key: value
