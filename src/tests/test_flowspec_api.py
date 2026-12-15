@@ -290,6 +290,47 @@ def test_approving_a_revision_that_was_replaced_is_refused(api):
     assert "FR-PlaceOrder.number" not in all_requirements(api)
 
 
+def test_a_save_during_approval_waits_and_lands_as_a_new_draft(api, monkeypatch):
+    import threading
+
+    first = save(api)
+    edited = SHOPLITE.replace(
+        "  number:  Orders -> WebApp     : return the order number\n", ""
+    )
+    written = SQLRequirementsRepository.put
+    saving = {}
+
+    def put_while_someone_saves(self, scope, item):
+        if "thread" not in saving:
+            saving["thread"] = threading.Thread(
+                target=lambda: saving.update(
+                    response=api.put(
+                        "/specs/shoplite-checkout", json={"source": edited}
+                    )
+                )
+            )
+            saving["thread"].start()
+            saving["thread"].join(1.0)
+            saving["finished_during_approval"] = not saving["thread"].is_alive()
+        written(self, scope, item)
+
+    monkeypatch.setattr(SQLRequirementsRepository, "put", put_while_someone_saves)
+    approved = api.post(
+        "/specs/shoplite-checkout/approve", json={"revision": first["revision"]}
+    )
+    saving["thread"].join(10)
+    monkeypatch.setattr(SQLRequirementsRepository, "put", written)
+
+    assert approved.status_code == 200, approved.text
+    assert not saving["finished_during_approval"]
+    assert saving["response"].status_code == 200
+    spec = api.get("/specs/shoplite-checkout").json()["data"]
+    assert spec["approved_revision"] == first["revision"]
+    assert spec["current_revision"] == saving["response"].json()["data"]["revision"]
+    assert spec["state"] == "draft"
+    assert "FR-PlaceOrder.number" in all_requirements(api)
+
+
 def test_the_document_is_the_revision_the_page_shows(api):
     first = save(api)
     api.post("/specs/shoplite-checkout/approve", json={"revision": first["revision"]})

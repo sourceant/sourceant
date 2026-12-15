@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from threading import RLock
 
@@ -127,9 +128,9 @@ class SQLSpecRepository:
                 )
             row = (
                 connection.execute(
-                    select(spec_table).where(
-                        spec_table.c.scope_id == key, spec_table.c.id == spec_id
-                    )
+                    select(spec_table)
+                    .where(spec_table.c.scope_id == key, spec_table.c.id == spec_id)
+                    .with_for_update()
                 )
                 .mappings()
                 .first()
@@ -283,29 +284,41 @@ class SQLSpecRepository:
                 )
             return out
 
-    def mark_approved(
-        self, scope: Scope, spec_id: str, revision: str, actor: str
-    ) -> dict:
+    @contextmanager
+    def approving(self, scope: Scope, spec_id: str, revision: str, actor: str):
+        """Hold the spec while its requirements are written, then record the approval.
+
+        The spec row stays locked from the revision check to the approval, so a
+        save that arrives meanwhile waits and lands as a new draft afterwards.
+        """
         key = scopes.known_id(self._engine, scope)
         if key is None:
             raise SpecNotFound(spec_id)
-        now = _now()
         with self._lock, self._engine.begin() as connection:
-            row = self._row(connection, key, spec_id)
+            row = (
+                connection.execute(
+                    select(spec_table)
+                    .where(spec_table.c.scope_id == key, spec_table.c.id == spec_id)
+                    .with_for_update()
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise SpecNotFound(spec_id)
             if row["revision"] != revision:
                 raise SpecStale(revision)
-            values = {
-                "approved_revision": revision,
-                "approved_by": actor,
-                "approved_at": now,
-                "state": APPROVED,
-            }
+            yield
             connection.execute(
                 update(spec_table)
                 .where(spec_table.c.scope_id == key, spec_table.c.id == spec_id)
-                .values(**values)
+                .values(
+                    approved_revision=revision,
+                    approved_by=actor,
+                    approved_at=_now(),
+                    state=APPROVED,
+                )
             )
-        return self.get(scope, spec_id)
 
     def set_review(
         self, scope: Scope, spec_id: str, revision: str, review: dict
