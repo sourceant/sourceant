@@ -73,28 +73,27 @@ class FileSystemArtifactStore:
         return tuple(artifacts)
 
     def put(self, request: ArtifactWrite, content: BinaryIO) -> Artifact:
-        target = self._content_path(request.key)
+        directory = self._directory(request.key)
         if self._metadata_path(request.key).exists():
             raise FileExistsError(f"artifact already exists: {request.key.version}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        digest = hashlib.new(request.digest_algorithm)
-        size = 0
-        temporary = tempfile.NamedTemporaryFile(dir=target.parent, delete=False)
-        temporary_path = Path(temporary.name)
+        directory.parent.mkdir(parents=True, exist_ok=True)
+        staging_root = self._root / ".staging"
+        staging_root.mkdir(exist_ok=True)
+        staging = Path(tempfile.mkdtemp(dir=staging_root))
         try:
-            with temporary:
+            digest = hashlib.new(request.digest_algorithm)
+            size = 0
+            with (staging / "content").open("wb") as written:
                 while chunk := content.read(1024 * 1024):
-                    temporary.write(chunk)
+                    written.write(chunk)
                     digest.update(chunk)
                     size += len(chunk)
-            value = digest.hexdigest()
-            actual = ContentDigest(request.digest_algorithm, value)
+            actual = ContentDigest(request.digest_algorithm, digest.hexdigest())
             if (
                 request.expected_digest is not None
                 and request.expected_digest != actual
             ):
                 raise ValueError("artifact content does not match expected digest")
-            os.replace(temporary_path, target)
             artifact = Artifact(
                 key=request.key,
                 digest=actual,
@@ -103,10 +102,43 @@ class FileSystemArtifactStore:
                 created_at=datetime.now(timezone.utc),
                 properties=dict(request.properties),
             )
-            self._write_metadata(artifact)
+            _write_metadata(artifact, staging / "metadata.json")
+            if not self._claim(staging, directory, staging_root):
+                raise FileExistsError(f"artifact already exists: {request.key.version}")
             return artifact
         finally:
-            temporary_path.unlink(missing_ok=True)
+            shutil.rmtree(staging, ignore_errors=True)
+
+    def _claim(self, staging: Path, directory: Path, staging_root: Path) -> bool:
+        """Move a finished artifact into place, unless another write got there first.
+
+        A directory without metadata is content an interrupted write left behind; it
+        is moved aside and replaced. One that turns out to hold metadata by the time
+        it is moved belongs to a concurrent write and goes back.
+        """
+        try:
+            os.rename(staging, directory)
+            return True
+        except OSError:
+            if (directory / "metadata.json").exists():
+                return False
+        aside = Path(tempfile.mkdtemp(dir=staging_root)) / "orphan"
+        try:
+            os.rename(directory, aside)
+        except FileNotFoundError:
+            pass
+        else:
+            if (aside / "metadata.json").exists():
+                os.rename(aside, directory)
+                return False
+        finally:
+            if not (aside / "metadata.json").exists():
+                shutil.rmtree(aside.parent, ignore_errors=True)
+        try:
+            os.rename(staging, directory)
+            return True
+        except OSError:
+            return False
 
     def delete(self, key: ArtifactKey) -> bool:
         directory = self._directory(key)
@@ -130,19 +162,17 @@ class FileSystemArtifactStore:
     def _metadata_path(self, key: ArtifactKey) -> Path:
         return self._directory(key) / "metadata.json"
 
-    def _write_metadata(self, artifact: Artifact) -> None:
-        payload = {
-            "created_at": artifact.created_at.isoformat(),
-            "digest": artifact.digest.value,
-            "digest_algorithm": artifact.digest.algorithm,
-            "media_type": artifact.media_type,
-            "properties": dict(artifact.properties),
-            "size": artifact.size,
-        }
-        path = self._metadata_path(artifact.key)
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
-        os.replace(temporary, path)
+
+def _write_metadata(artifact: Artifact, path: Path) -> None:
+    payload = {
+        "created_at": artifact.created_at.isoformat(),
+        "digest": artifact.digest.value,
+        "digest_algorithm": artifact.digest.algorithm,
+        "media_type": artifact.media_type,
+        "properties": dict(artifact.properties),
+        "size": artifact.size,
+    }
+    path.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
 
 
 class FileSystemWorkingAreaStore:
