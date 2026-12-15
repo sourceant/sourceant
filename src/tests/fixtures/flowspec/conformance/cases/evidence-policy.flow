@@ -1,0 +1,13 @@
+actor U person "User"
+flow F "Flow"
+  read: U -> U : read it
+  test: U -> U : test it
+  fail: U -> U : break it
+  wait: U -> U : watch it
+  end Done "Done"
+scenario S "Runs"
+  expect Done
+verify FR-F.read review "PR 12" passed
+verify FR-F.test test "unit" passed
+verify FR-F.fail review "PR 13" failed
+verify FR-F.wait monitor "dashboard" pending
