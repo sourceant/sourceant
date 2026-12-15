@@ -391,16 +391,18 @@ Each functional requirement gets exactly one status, chosen by the first row tha
 
 | Order | Condition | Status |
 | --- | --- | --- |
-| 1 | Evidence targets the requirement directly | Not met if any failed, else Pending if any pending, else Met |
-| 2 | A scenario that exercises it has passed evidence | Met |
+| 1 | Evidence targets the requirement directly and any of it failed or is pending, or a test passed | Not met if any failed, else Pending if any pending, else Met |
+| 2 | A scenario that exercises it has a passed test | Met |
 | 3 | A scenario that exercises it has failed evidence | Not met |
 | 4 | A scenario that exercises it has pending evidence | Pending |
 | 5 | A scenario reaches it and passes in simulation | Simulated |
 | 6 | No scenario reaches it | Uncovered |
 
+Only a passed test makes a requirement Met. Passed review, demo, monitor or inspection evidence leaves the status to the rows below it.
+
 Simulated is a separate level on purpose. It proves the specification is consistent, not that the software behaves that way.
 
-The rows are applied in order, so a requirement exercised by one scenario with passed evidence and another with failed evidence is Met. Failed evidence counts against a requirement only through row 1 (evidence that targets it directly) or when no exercising scenario has passed evidence.
+The rows are applied in order, so a requirement exercised by one scenario with a passed test and another with failed evidence is Met. Failed evidence counts against a requirement only through row 1 (evidence that targets it directly) or when no exercising scenario has a passed test.
 
 A derived performance requirement (`FR-<Flow>.<step>-T`) takes its status from row 1 only. Time is not simulated, so without evidence that targets it directly it is Uncovered. The status summary counts functional requirements only.
 

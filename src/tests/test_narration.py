@@ -111,6 +111,10 @@ def test_approving_a_spec_narrates_every_scenario_and_its_clips_play(
         json={"revision": spec["current_revision"]},
     )
     assert approved.status_code == 200, approved.text
+    assert approved.json()["data"]["narration"] == {
+        "state": "running",
+        "voice": "openai:kokoro:af_heart",
+    }
 
     ready = local.get("/api/specs/library/narration").json()["data"]
     assert ready["state"] == "ready", ready
@@ -183,6 +187,7 @@ def test_approving_narrates_only_when_asked(local, monkeypatch):
         "/api/specs/library/approve", json={"revision": spec["current_revision"]}
     )
     assert approved.status_code == 200
+    assert "narration" not in approved.json()["data"]
     assert local.get("/api/specs/library/narration").json()["data"]["state"] == "none"
     assert model.calls == 0
 
@@ -190,17 +195,40 @@ def test_approving_narrates_only_when_asked(local, monkeypatch):
 def test_narration_is_off_until_a_voice_is_chosen(local, monkeypatch):
     spec = saved(local)
     monkeypatch.setattr(narration, "voice_for", lambda configuration: None)
-    assert (
-        local.post(
-            "/api/specs/library/approve?narrate=1",
-            json={"revision": spec["current_revision"]},
-        ).status_code
-        == 200
+    approved = local.post(
+        "/api/specs/library/approve?narrate=1",
+        json={"revision": spec["current_revision"]},
     )
+    assert approved.status_code == 200
+    assert approved.json()["data"]["narration"] == {
+        "state": "off",
+        "message": "Narration is off; choose a voice in Settings",
+    }
     assert local.get("/api/specs/library/narration").json()["data"]["state"] == "off"
     refused = local.post("/api/specs/library/narration")
     assert refused.status_code == 409
     assert "choose a voice in Settings" in refused.json()["detail"]
+
+
+def test_approval_says_why_narration_could_not_start(local, monkeypatch):
+    spec = saved(local)
+
+    def refused(configuration):
+        raise VoiceError("The narration key was refused")
+
+    monkeypatch.setattr(narration, "voice_for", refused)
+    approved = local.post(
+        "/api/specs/library/approve?narrate=1",
+        json={"revision": spec["current_revision"]},
+    )
+
+    assert approved.status_code == 200, approved.text
+    data = approved.json()["data"]
+    assert data["state"] == "approved"
+    assert data["narration"] == {
+        "state": "failed",
+        "error": "The narration key was refused",
+    }
 
 
 class Settings:

@@ -37,8 +37,15 @@ def spec_link(spec_id: str, query: str = "", view: str = "") -> str:
     return f"{link}#{view}" if view else link
 
 
-def document_link(spec_id: str) -> str:
-    return spec_link(spec_id, view="document")
+def pinned(revision: str = "", query: str = "") -> str:
+    parts = [query] if query else []
+    if revision:
+        parts.append(f"revision={quote(revision)}")
+    return "&".join(parts)
+
+
+def document_link(spec_id: str, revision: str = "") -> str:
+    return spec_link(spec_id, pinned(revision), view="document")
 
 
 def requirements_link() -> str:
@@ -49,10 +56,10 @@ def no_model() -> str:
     local = os.getenv("SOURCEANT_UI_URL", "").rstrip("/")
     if local:
         return f"No model is chosen on this machine. Choose one in {local}/settings"
-    return "No model is configured for this workspace"
+    return "No model is configured for this workspace. Choose one in Settings → Model"
 
 
-def _brief(spec: dict) -> dict[str, Any]:
+def _brief(spec: dict, revision: str = "") -> dict[str, Any]:
     ir = spec["compiled"]
     return {
         "id": spec["id"],
@@ -60,6 +67,7 @@ def _brief(spec: dict) -> dict[str, Any]:
         "state": spec["state"],
         "revision": spec["revision"],
         "approved_revision": spec["approved_revision"],
+        "review_state": spec["review_state"],
         "ok": ir["ok"],
         "diagnostics": ir["diagnostics"],
         "summary": ir["summary"],
@@ -86,15 +94,17 @@ def _brief(spec: dict) -> dict[str, Any]:
             {"scenarios": twin["scenarios"], "same": twin["same"]}
             for twin in (ir.get("look") or {}).get("twins", [])
         ],
-        "link": spec_link(spec["id"]),
-        "document": document_link(spec["id"]),
+        "link": spec_link(spec["id"], pinned(revision)),
+        "document": document_link(spec["id"], revision),
         "next": _next(spec, ir),
     }
 
 
 def _next(spec: dict, ir: dict) -> str:
+    from src.core.flowspec.drafting import open_blockers
+
     if not ir["ok"]:
-        return "Fix the diagnostics and save it again."
+        return "Fix the diagnostics and save it again. A spec with errors cannot be approved."
     looks = sum(d["code"].startswith("look-") for d in ir["diagnostics"])
     styled = (
         f" The look has {looks} warning{'s' if looks > 1 else ''}; fix them so it plays as written."
@@ -102,6 +112,25 @@ def _next(spec: dict, ir: dict) -> str:
         else ""
     )
     if spec["approved_revision"] != spec["revision"]:
+        blockers = len(open_blockers(spec["review"]))
+        if blockers:
+            many = blockers > 1
+            return (
+                f"{blockers} blocking review finding{'s are' if many else ' is'} open. "
+                "Approval is refused until each is fixed or the person contests it."
+                + styled
+            )
+        if spec["review_state"] == "unreviewed":
+            return (
+                "This revision is not reviewed. Run review_spec with the person's request, "
+                "then open the link to read and approve it." + styled
+            )
+        if spec["review_state"] == "incomplete":
+            return (
+                "The review is incomplete: some readers could not answer. Run review_spec "
+                "again or tell the person, then open the link to read and approve it."
+                + styled
+            )
         return "Open the link to read and approve it." + styled
     return "Approved. Reviews and CI now check code against it." + styled
 
@@ -216,13 +245,22 @@ def add_spec_tools(
         token = get_access_token()
         return str(token.subject or token.client_id) if token else "local"
 
+    from src.core.flowspec.drafting import MAX_REPAIRS
+
+    approvable = (
+        "The person can approve it only when it compiles and every blocking review finding "
+        "is fixed or contested; nothing becomes a requirement until then."
+    )
+
     @server.tool(
         name="draft_spec",
         description=(
             "Turn a plain description of what a system should do into a Flowspec spec: actors, "
-            "flows of steps, rules, scenarios and open questions. The spec is compiled, its "
-            "scenarios run, and fresh reviewers look for gaps. It is saved as a draft for a person "
-            "to approve in SourceAnt; nothing becomes a requirement until then. Pass what you know "
+            "flows of steps, rules, scenarios and open questions. The spec is compiled and, when "
+            f"it has errors, the model gets up to {MAX_REPAIRS} repair attempts; diagnostics "
+            "still left come back in the answer. Its scenarios run and fresh reviewers look for "
+            f"gaps. It is saved as a draft for a person to approve in SourceAnt. {approvable} "
+            "Pass what you know "
             "about the codebase in context. Writing the spec yourself with put_spec keeps what you "
             "know of the code and the conversation; use this when you cannot."
         ),
@@ -254,8 +292,8 @@ def add_spec_tools(
             "Save Flowspec source you wrote for a spec; read get_spec_language first. It is "
             "compiled and its scenarios run, and the answer carries any diagnostics, the open "
             "questions and the link where the person reads, plays and approves it. Save again "
-            "to fix diagnostics; every save is kept as a revision. Nothing becomes a requirement "
-            "until the person approves it."
+            "to fix diagnostics; every save is kept as a revision. Saving does not review it: "
+            "review_state stays unreviewed until you run review_spec. " + approvable
         ),
         structured_output=True,
     )
@@ -305,7 +343,11 @@ def add_spec_tools(
 
     @server.tool(
         name="get_spec",
-        description="Read a spec: its source, compile diagnostics, requirement statuses and open questions.",
+        description=(
+            "Read a spec: its source, compile diagnostics, requirement statuses, open questions "
+            "and review findings. findings is null when no reviewer has read this revision "
+            "(review_state unreviewed) and an empty list when reviewers found nothing."
+        ),
         structured_output=True,
     )
     @scoped(READ)
@@ -317,7 +359,7 @@ def add_spec_tools(
 
             spec = with_results(spec, requirements, acceptance, resolved)
         return {
-            **_brief(spec),
+            **_brief(spec, revision),
             "source": spec["source"],
             "requirements": [
                 {
@@ -327,7 +369,11 @@ def add_spec_tools(
                 }
                 for item in spec["compiled"]["requirements"]
             ],
-            "findings": spec["review"].get("findings", []),
+            "findings": (
+                None
+                if spec["review_state"] == "unreviewed"
+                else spec["review"].get("findings", [])
+            ),
         }
 
     @server.tool(
@@ -353,7 +399,7 @@ def add_spec_tools(
             "revision": chosen,
             "approved": chosen == spec["approved_revision"],
             "markdown": render(current["compiled"]),
-            "link": document_link(id),
+            "link": document_link(id, chosen),
         }
 
     def tools_for(resolved, model=None):
@@ -475,7 +521,7 @@ def add_spec_tools(
         description=(
             "Change part of a spec's current source: each edit replaces old, which must appear "
             "exactly once, with new. All edits apply or none do. The result is saved as a draft "
-            "for the person to approve."
+            "for the person to approve. " + approvable
         ),
         structured_output=True,
     )
@@ -502,7 +548,7 @@ def add_spec_tools(
             "Show the person what one scenario does, step by step: who asks whom for what, "
             "the requirement each step makes, the state it changes, and a Mermaid sequence "
             "diagram. Leave scenario empty to list the scenarios. The link opens the scenario "
-            "playing in SourceAnt."
+            "in SourceAnt, at the revision you passed when you pass one."
         ),
         structured_output=True,
     )
@@ -513,7 +559,7 @@ def add_spec_tools(
 
         ir = specs.get(workspace(scope), id, revision or None)["compiled"]
         if not scenario:
-            return {**_checked(ir), "link": spec_link(id, view="flow")}
+            return {**_checked(ir), "link": spec_link(id, pinned(revision), "flow")}
         run = next((one for one in ir["runs"] if one["scenario"] == scenario), None)
         if run is None:
             known = ", ".join(one["scenario"] for one in ir["runs"]) or "none"
@@ -527,7 +573,9 @@ def add_spec_tools(
             "outcome": run["outcome"],
             "expectations": run["expectations"],
             **_walk(ir, run),
-            "link": spec_link(id, f"scenario={quote(scenario)}", "flow"),
+            "link": spec_link(
+                id, pinned(revision, f"scenario={quote(scenario)}"), "flow"
+            ),
         }
 
     @server.tool(

@@ -61,6 +61,8 @@ def save(client, source=SHOPLITE):
 def test_saving_a_spec_compiles_it_and_keeps_it_a_draft(api):
     saved = save(api)
     assert saved["state"] == "draft"
+    assert saved["review_state"] == "unreviewed"
+    assert saved["review"] == {}
     assert saved["title"] == "ShopLite Checkout"
     assert saved["compiled"]["ok"] is True
     assert saved["compiled"]["summary"] == {
@@ -217,6 +219,8 @@ def test_draft_saves_a_reviewed_draft_and_needs_a_model(api, monkeypatch):
     data = response.json()["data"]
     assert data["state"] == "draft" and data["source"].strip() == FIXED.strip()
     assert data["review"]["repairs"] == 1
+    assert data["review_state"] == "reviewed"
+    assert data["review"]["findings"] == []
     assert model_scope == ["one"]
     assert client.post("/specs/Bad_Id/draft", json={"summary": "x"}).status_code == 422
 
@@ -340,3 +344,22 @@ def test_the_document_is_the_revision_the_page_shows(api):
 
     assert document["revision"] == draft["revision"]
     assert "OQ9" in document["markdown"]
+
+
+def test_a_link_to_an_earlier_revision_reads_that_revision(api):
+    first = save(api)
+    api.post("/specs/shoplite-checkout/approve", json={"revision": first["revision"]})
+    save(api, SHOPLITE + '\nquestion OQ9 "Is a gift card a card?"\n')
+
+    spec = api.get(
+        "/specs/shoplite-checkout", params={"revision": first["revision"]}
+    ).json()["data"]
+    document = api.get(
+        "/specs/shoplite-checkout/document", params={"revision": first["revision"]}
+    ).json()["data"]
+
+    assert spec["revision"] == first["revision"]
+    assert "OQ9" not in spec["source"]
+    assert document["revision"] == first["revision"]
+    assert document["approved"] is True
+    assert "OQ9" not in document["markdown"]

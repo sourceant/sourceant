@@ -15,6 +15,13 @@ WRITE_GROUPS = "write:groups"
 CAPABILITIES = frozenset(
     {READ, WRITE_KNOWLEDGE, WRITE_REQUIREMENTS, WRITE_SYSTEMS, WRITE_GROUPS}
 )
+PERMISSIONS = {
+    READ: "Read",
+    WRITE_KNOWLEDGE: "Knowledge",
+    WRITE_REQUIREMENTS: "Requirements",
+    WRITE_SYSTEMS: "Systems",
+    WRITE_GROUPS: "Groups",
+}
 
 Tool = TypeVar("Tool", bound=Callable)
 
@@ -30,7 +37,10 @@ def require(capability: str) -> None:
         return
     held = CAPABILITIES.intersection(token.scopes)
     if held and capability not in held:
-        raise PermissionError(f"This token does not carry the {capability} scope")
+        raise PermissionError(
+            f"This token does not carry the {capability} scope. Create a token with "
+            f"the {PERMISSIONS[capability]} permission in Settings → MCP → Access tokens"
+        )
 
 
 def scoped(capability: str) -> Callable[[Tool], Tool]:

@@ -29,6 +29,11 @@ from src.utils.logger import logger
 router = APIRouter()
 
 
+class NarrationOff(HTTPException):
+    def __init__(self):
+        super().__init__(409, "Narration is off; choose a voice in Settings")
+
+
 @lru_cache(maxsize=1)
 def sql_specs(engine):
     return SQLSpecRepository(engine)
@@ -268,11 +273,23 @@ def approve(
     except SpecNotReady as error:
         raise HTTPException(422, str(error)) from error
     if narrate:
-        try:
-            _narrate(scope, user, spec_id, payload.revision, specs, background)
-        except HTTPException as error:
-            logger.info(f"Spec {spec_id} approved without narration: {error.detail}")
+        approved = {
+            **approved,
+            "narration": _narration_after_approval(
+                scope, user, spec_id, payload.revision, specs, background
+            ),
+        }
     return success_response(approved)
+
+
+def _narration_after_approval(scope, user, spec_id, revision, specs, background):
+    try:
+        return _narrate(scope, user, spec_id, revision, specs, background)
+    except NarrationOff as error:
+        return {"state": "off", "message": error.detail}
+    except HTTPException as error:
+        logger.info(f"Spec {spec_id} approved without narration: {error.detail}")
+        return {"state": "failed", "error": str(error.detail)}
 
 
 def _voice(scope, user: dict):
@@ -303,7 +320,7 @@ def _narrate(scope, user: dict, spec_id: str, revision: str, specs, background):
 
     narration, chosen = _narration(scope, user, spec_id, revision, specs)
     if narration is None:
-        raise HTTPException(409, "Narration is off; choose a voice in Settings")
+        raise NarrationOff()
     compiled = found(lambda: specs.get(scope, spec_id, chosen))["compiled"]
     store = narrating.artifacts()
     if not narrating.start(store, scope, narration):

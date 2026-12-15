@@ -705,24 +705,30 @@ def _sentence(spec: Spec, step: Step, within=False) -> str:
 
 
 def _status(
-    direct: list[str], scenario_results: list[str | None], simulated: bool
+    direct: list[tuple[str, str]],
+    scenario_evidence: list[tuple[str, str]],
+    simulated: bool,
 ) -> str:
     if direct:
-        if "failed" in direct:
+        results = {result for _, result in direct}
+        if "failed" in results:
             return "not_met"
-        return "pending" if "pending" in direct else "met"
-    for result, status in (
-        ("passed", "met"),
-        ("failed", "not_met"),
-        ("pending", "pending"),
-    ):
-        if result in scenario_results:
-            return status
+        if "pending" in results:
+            return "pending"
+        if ("test", "passed") in direct:
+            return "met"
+    results = {result for _, result in scenario_evidence}
+    if ("test", "passed") in scenario_evidence:
+        return "met"
+    if "failed" in results:
+        return "not_met"
+    if "pending" in results:
+        return "pending"
     return "simulated" if simulated else "uncovered"
 
 
-def _evidence(spec: Spec, target: str) -> list[str]:
-    return [line.result for line in spec.verify if line.target == target]
+def _evidence(spec: Spec, target: str) -> list[tuple[str, str]]:
+    return [(line.method, line.result) for line in spec.verify if line.target == target]
 
 
 def _requirements(spec: Spec, runs: list[dict]) -> list[dict]:

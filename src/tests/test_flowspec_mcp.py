@@ -118,6 +118,10 @@ async def test_draft_repairs_reviews_and_keeps_questions_as_questions(
         ("comprehension", "question"),
         ("readiness", "missing_branch"),
     ]
+    assert data["next"] == (
+        "1 blocking review finding is open. "
+        "Approval is refused until each is fixed or the person contests it."
+    )
     assert data["document"].endswith("/dashboard/specs/invites?workspace=one#document")
     assert data["document"].startswith("https://"), "a link a person can open"
     assert [purpose for purpose, _ in model.prompts] == [
@@ -140,6 +144,25 @@ async def test_draft_repairs_reviews_and_keeps_questions_as_questions(
     )
     assert len(stored.structuredContent["findings"]) == 2
     assert stored.structuredContent["requirements"][0]["id"] == "FR-Invite.send"
+
+
+@pytest.mark.asyncio
+async def test_a_hosted_draft_without_a_model_says_where_to_choose_one(
+    engine, monkeypatch
+):
+    monkeypatch.delenv("SOURCEANT_UI_URL", raising=False)
+    result = await call(
+        engine,
+        None,
+        monkeypatch,
+        "draft_spec",
+        {"scope": {"workspace": "one"}, "id": "invites", "summary": "Invites."},
+    )
+    assert result.isError
+    assert (
+        "No model is configured for this workspace. Choose one in Settings → Model"
+        in result.content[0].text
+    )
 
 
 @pytest.mark.asyncio
@@ -240,6 +263,45 @@ async def test_scenarios_and_review_are_tools_mcp_clients_share(engine, monkeypa
     assert not reviewed.isError, reviewed.content
     assert reviewed.structuredContent["blockers"] == 1
     assert all("Checkout by card" in prompt for _, prompt in model.prompts)
+
+
+@pytest.mark.asyncio
+async def test_a_review_that_finds_nothing_is_not_mistaken_for_no_review(
+    engine, monkeypatch
+):
+    from src.tests.test_flowspec_api import SHOPLITE
+
+    scope = {"workspace": "one"}
+    model = ScriptedModel([[], [], []])
+    await call(
+        engine,
+        model,
+        monkeypatch,
+        "put_spec",
+        {"scope": scope, "id": "checkout", "source": SHOPLITE},
+    )
+    before = (
+        await call(
+            engine, model, monkeypatch, "get_spec", {"scope": scope, "id": "checkout"}
+        )
+    ).structuredContent
+    reviewed = await call(
+        engine,
+        model,
+        monkeypatch,
+        "review_spec",
+        {"scope": scope, "id": "checkout", "request": "Checkout by card"},
+    )
+    assert not reviewed.isError, reviewed.content
+    after = (
+        await call(
+            engine, model, monkeypatch, "get_spec", {"scope": scope, "id": "checkout"}
+        )
+    ).structuredContent
+
+    assert (before["review_state"], before["findings"]) == ("unreviewed", None)
+    assert (after["review_state"], after["findings"]) == ("reviewed", [])
+    assert after["next"] == "Open the link to read and approve it."
 
 
 DRAFTED = (
@@ -356,6 +418,38 @@ async def test_an_agent_designs_a_spec_with_the_person_in_turns(engine, monkeypa
     )
     assert "member first in line" not in agreed.structuredContent["markdown"]
     assert "member first in line" in draft.structuredContent["markdown"]
+    approved_revision = fixed.structuredContent["revision"]
+    draft_revision = reworded.structuredContent["revision"]
+    assert agreed.structuredContent["link"].endswith(
+        f"/holds?revision={approved_revision}&workspace=one#document"
+    )
+    assert draft.structuredContent["link"].endswith(
+        f"/holds?revision={draft_revision}&workspace=one#document"
+    )
+
+    earlier = (
+        await ask(
+            "show_flow",
+            {
+                "scope": scope,
+                "id": "holds",
+                "scenario": "ReturnWithHold",
+                "revision": approved_revision,
+            },
+        )
+    ).structuredContent
+    assert earlier["link"].endswith(
+        f"/holds?scenario=ReturnWithHold&revision={approved_revision}"
+        "&workspace=one#flow"
+    )
+    read = (
+        await ask(
+            "get_spec",
+            {"scope": scope, "id": "holds", "revision": approved_revision},
+        )
+    ).structuredContent
+    assert read["revision"] == approved_revision
+    assert read["link"].endswith(f"/holds?revision={approved_revision}&workspace=one")
 
 
 @pytest.mark.asyncio
@@ -436,7 +530,9 @@ async def test_an_agent_writes_the_spec_and_sourceant_records_it(engine, monkeyp
     assert not broken.isError, broken.content
     assert broken.structuredContent["ok"] is False
     assert broken.structuredContent["diagnostics"]
-    assert broken.structuredContent["next"] == "Fix the diagnostics and save it again."
+    assert broken.structuredContent["next"] == (
+        "Fix the diagnostics and save it again. A spec with errors cannot be approved."
+    )
 
     saved = await call(
         engine,
@@ -449,7 +545,19 @@ async def test_an_agent_writes_the_spec_and_sourceant_records_it(engine, monkeyp
     assert data["ok"] is True and data["state"] == "draft"
     assert data["counts"]["scenarios"] > 0
     assert data["link"].endswith("/dashboard/specs/checkout?workspace=one")
-    assert data["next"] == "Open the link to read and approve it."
+    assert data["review_state"] == "unreviewed"
+    assert data["next"] == (
+        "This revision is not reviewed. Run review_spec with the person's request, "
+        "then open the link to read and approve it."
+    )
+    read = await call(
+        engine,
+        NoModel(),
+        monkeypatch,
+        "get_spec",
+        {"scope": {"workspace": "one"}, "id": "checkout"},
+    )
+    assert read.structuredContent["findings"] is None
 
 
 @pytest.mark.asyncio

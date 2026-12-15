@@ -1,0 +1,14 @@
+{
+  "runs": {
+    "S": {
+      "outcome": "Done",
+      "passed": true
+    }
+  },
+  "requirements": {
+    "FR-F.read": "simulated",
+    "FR-F.test": "met",
+    "FR-F.fail": "not_met",
+    "FR-F.wait": "pending"
+  }
+}
