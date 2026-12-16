@@ -50,7 +50,9 @@ def test_filesystem_artifact_recovers_content_without_metadata(tmp_path):
     invalid = ArtifactWrite(key, expected_digest=ContentDigest("sha256", "incorrect"))
     with pytest.raises(ValueError, match="expected digest"):
         store.put(invalid, BytesIO(b"partial"))
-    orphan = next(tmp_path.rglob("abc123")) / "content"
+    assert not list(tmp_path.rglob("abc123"))
+    orphan = store._content_path(key)
+    orphan.parent.mkdir(parents=True)
     orphan.write_bytes(b"partial")
 
     artifact = store.put(ArtifactWrite(key), BytesIO(b"graph"))

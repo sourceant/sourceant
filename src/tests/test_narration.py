@@ -1,5 +1,6 @@
 import io
 import json
+import threading
 import wave
 from pathlib import Path
 
@@ -352,3 +353,49 @@ def test_narrating_a_revision_that_does_not_exist_leaves_nothing_running(
         ]["state"]
         == "none"
     )
+
+
+def test_two_requests_to_narrate_together_start_one_run(local, monkeypatch):
+    from src.api.routes import specs
+    from src.core.storage import filesystem
+
+    spec = saved(local)
+    voiced(monkeypatch, CapturedModel(captured(spec["compiled"])), Speaker())
+    runs = []
+    monkeypatch.setattr(
+        specs.BackgroundTasks, "add_task", lambda *args, **_: runs.append(args)
+    )
+    together = threading.Barrier(2, timeout=5)
+    exists = filesystem.Path.exists
+    passed = []
+
+    def checked(path, *args, **kwargs):
+        found = exists(path, *args, **kwargs)
+        if (
+            path.name == "metadata.json"
+            and path.parent.name.endswith(".started")
+            and len(passed) < 2
+        ):
+            passed.append(path)
+            together.wait()
+        return found
+
+    monkeypatch.setattr(filesystem.Path, "exists", checked)
+    answers = []
+    requests = [
+        threading.Thread(
+            target=lambda: answers.append(local.post("/api/specs/library/narration"))
+        )
+        for _ in range(2)
+    ]
+    for request in requests:
+        request.start()
+    for request in requests:
+        request.join(10)
+
+    assert [answer.status_code for answer in answers] == [200, 200]
+    assert [answer.json()["data"]["state"] for answer in answers] == [
+        "running",
+        "running",
+    ]
+    assert len(runs) == 1
